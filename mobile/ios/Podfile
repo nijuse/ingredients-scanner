@@ -1,0 +1,64 @@
+project 'ingredientsScanner.xcodeproj'
+
+require Pod::Executable.execute_command('node', ['-p',
+  'require.resolve(
+    "react-native/scripts/react_native_pods.rb",
+    {paths: [process.argv[1]]},
+  )', __dir__]).strip
+
+
+  # Resolve react-native-permissions setup script
+require Pod::Executable.execute_command('node', ['-p',
+  'require.resolve(
+    "react-native-permissions/scripts/setup.rb",
+    {paths: [process.argv[1]]},
+  )', __dir__]).strip
+  
+
+setup_permissions([
+  'PhotoLibrary',
+])
+
+platform :ios, '16.0'
+prepare_react_native_project!
+
+# Use static frameworks to avoid "no such module 'react'" issue
+use_frameworks! :linkage => :static
+
+target 'ingredientsScanner' do
+  config = use_native_modules!
+
+  use_react_native!(
+    :path => config[:reactNativePath],
+    # An absolute path to your application root.
+    :app_path => "#{Pod::Config.instance.installation_root}/.."
+  )
+
+  post_install do |installer|
+    react_native_post_install(
+      installer,
+      config[:reactNativePath],
+      :mac_catalyst_enabled => false,
+      # :ccache_enabled => true
+    )
+
+    # Set iOS deployment target to at least 15.0 for all pods
+    # Also fix EXCLUDED_ARCHS for Apple Silicon simulator support
+    installer.pods_project.targets.each do |target|
+      target.build_configurations.each do |config|
+        config.build_settings['IPHONEOS_DEPLOYMENT_TARGET'] = '16.0'
+        # Allow arm64 for simulator on Apple Silicon Macs
+        config.build_settings['EXCLUDED_ARCHS[sdk=iphonesimulator*]'] = ''
+      end
+    end
+
+    # Also fix the main app target in the user project
+    installer.aggregate_targets.each do |aggregate_target|
+      aggregate_target.user_project.targets.each do |target|
+        target.build_configurations.each do |config|
+          config.build_settings['EXCLUDED_ARCHS[sdk=iphonesimulator*]'] = ''
+        end
+      end
+    end
+  end
+end

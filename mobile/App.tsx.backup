@@ -1,0 +1,461 @@
+import React, { useEffect, useState } from 'react';
+import {
+  ActivityIndicator,
+  Alert,
+  Image,
+  Platform,
+  Pressable,
+  StatusBar,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
+import {
+  Camera,
+  useCameraDevice,
+  useCameraPermission,
+  usePhotoOutput,
+} from 'react-native-vision-camera';
+import {
+  SafeAreaProvider,
+  useSafeAreaInsets,
+} from 'react-native-safe-area-context';
+import { PERMISSIONS, request } from 'react-native-permissions';
+
+import Icon from '@react-native-vector-icons/material-icons';
+
+function App() {
+  return (
+    <SafeAreaProvider>
+      <StatusBar barStyle="light-content" />
+
+      <AppContent />
+    </SafeAreaProvider>
+  );
+}
+
+function AppContent() {
+  const safeAreaInsets = useSafeAreaInsets();
+  const device = useCameraDevice('back');
+  const photoOutput = usePhotoOutput();
+  const { hasPermission, canRequestPermission, requestPermission } =
+    useCameraPermission();
+  const [photoPath, setPhotoPath] = useState<string | null>(null);
+  const [isCapturing, setIsCapturing] = useState(false);
+  const [photoLibraryPermission, setPhotoLibraryPermission] = useState<
+    'granted' | 'denied' | 'undetermined' | 'blocked' | 'limited'
+  >('undetermined');
+
+  // Request camera permission on app launch
+  useEffect(() => {
+    if (!hasPermission && canRequestPermission) {
+      requestPermission().catch(error => {
+        console.warn('카메라 권한 요청에 실패했습니다.', error);
+      });
+    }
+  }, [canRequestPermission, hasPermission, requestPermission]);
+
+  // // Request photo library permission on app launch
+  useEffect(() => {
+    const _photoLibraryPermission = Platform.select({
+      ios: PERMISSIONS.IOS.PHOTO_LIBRARY,
+      android: PERMISSIONS.ANDROID.READ_MEDIA_IMAGES,
+      default: PERMISSIONS.IOS.PHOTO_LIBRARY,
+    });
+
+    console.log(
+      'Requesting photo library permission:',
+      _photoLibraryPermission,
+    );
+    request(_photoLibraryPermission)
+      .then(result => {
+        console.log('Photo library permission result:', result);
+        setPhotoLibraryPermission(result as any);
+      })
+      .catch(error => {
+        console.warn('사진 라이브러리 권한 요청에 실패했습니다.', error);
+        setPhotoLibraryPermission('denied');
+      });
+  }, []);
+
+  const takePhoto = async () => {
+    if (!hasPermission || !device || isCapturing) {
+      return;
+    }
+
+    setIsCapturing(true);
+    try {
+      const photo = await photoOutput.capturePhotoToFile(
+        { enableShutterSound: false },
+        {},
+      );
+      setPhotoPath(photo.filePath);
+    } catch (error) {
+      console.warn('사진 촬영에 실패했습니다.', error);
+    } finally {
+      setIsCapturing(false);
+    }
+  };
+
+  return (
+    <View
+      style={[
+        styles.container,
+        {
+          paddingTop: safeAreaInsets.top + 16,
+          paddingBottom: safeAreaInsets.bottom + 16 + 60,
+        },
+      ]}
+    >
+      <View style={styles.header}>
+        <View style={styles.brandMark}>
+          <Text style={styles.brandMarkText}>i</Text>
+        </View>
+        <Text style={styles.eyebrow}>INGREDIENT SCANNER</Text>
+        <View style={styles.headerSpacer} />
+        <View style={styles.liveBadge}>
+          <View style={styles.liveDot} />
+          <Text style={styles.liveText}>LIVE</Text>
+        </View>
+      </View>
+
+      <View style={styles.intro}>
+        <Text style={styles.title}>성분표를{'\n'}프레임에 맞춰주세요</Text>
+        <Text style={styles.subtitle}>
+          글자가 잘 보이도록 가까이에서 촬영해 주세요.
+        </Text>
+      </View>
+
+      <View style={styles.previewFrame}>
+        {photoPath ? (
+          <Image
+            source={{ uri: `file://${photoPath}` }}
+            style={styles.preview}
+            resizeMode="cover"
+          />
+        ) : hasPermission && device ? (
+          <Camera
+            style={styles.preview}
+            device={device}
+            isActive
+            outputs={[photoOutput]}
+          />
+        ) : (
+          <View style={styles.cameraFallback}>
+            {hasPermission ? (
+              <ActivityIndicator color="#d8f36a" />
+            ) : (
+              <Text style={styles.permissionIcon}>◎</Text>
+            )}
+            <Text style={styles.fallbackTitle}>
+              {hasPermission
+                ? '카메라를 준비하고 있어요'
+                : '카메라 권한이 필요해요'}
+            </Text>
+            {!hasPermission && (
+              <Pressable
+                style={styles.permissionButton}
+                onPress={async () => {
+                  try {
+                    const granted = await requestPermission();
+                    if (!granted) {
+                      Alert.alert('권한이 부여되지 않았습니다.');
+                    }
+                  } catch (e) {
+                    Alert.alert('오류: ' + String(e));
+                  }
+                }}
+              >
+                <Text style={styles.permissionButtonText}>권한 허용하기</Text>
+              </Pressable>
+            )}
+          </View>
+        )}
+        <View pointerEvents="none" style={styles.previewScrim} />
+        <View pointerEvents="none" style={styles.scanFrame}>
+          <View style={[styles.corner, styles.topLeft]} />
+          <View style={[styles.corner, styles.topRight]} />
+          <View style={[styles.corner, styles.bottomLeft]} />
+          <View style={[styles.corner, styles.bottomRight]} />
+          <View style={styles.scanHint}>
+            <Text style={styles.scanHintText}>성분표를 이 안에 맞춰주세요</Text>
+          </View>
+        </View>
+        <View style={styles.previewLabel}>
+          <View style={styles.labelDot} />
+          <Text style={styles.previewLabelText}>
+            {photoPath ? '촬영 완료' : '성분표 스캔'}
+          </Text>
+        </View>
+      </View>
+
+      <View style={styles.footer}>
+        <View style={styles.tipRow}>
+          <Text style={styles.tipIcon}>✦</Text>
+          <Text style={styles.tipText}>
+            빛이 반사되지 않도록 각도를 조절해 보세요.
+          </Text>
+        </View>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={photoPath ? '다시 촬영하기' : '사진 촬영하기'}
+          style={({ pressed }) => [
+            styles.captureButton,
+            pressed && styles.captureButtonPressed,
+          ]}
+          onPress={photoPath ? () => setPhotoPath(null) : takePhoto}
+          disabled={!photoPath && (!hasPermission || !device || isCapturing)}
+        >
+          <View style={styles.captureIconOuter}>
+            {isCapturing ? (
+              <ActivityIndicator color="#101714" />
+            ) : (
+              <View style={styles.captureIconInner} />
+            )}
+          </View>
+          <Text style={styles.captureButtonText}>
+            {photoPath ? '다시 촬영' : '촬영하기'}
+          </Text>
+        </Pressable>
+        <Text style={styles.footerCaption}>
+          선명한 사진이 더 정확한 결과를 만들어요
+        </Text>
+      </View>
+
+      <View style={styles.stickyBar}>
+        <Pressable style={styles.iconButton} onPress={() => {}}>
+          <Icon name="home" size={28} color="#d8f36a" />
+        </Pressable>
+        <Pressable style={styles.iconButton} onPress={() => {}}>
+          <Icon name="search" size={28} color="#d8f36a" />
+        </Pressable>
+        <Pressable style={styles.iconButton} onPress={() => {}}>
+          <Icon name="camera" size={28} color="#d8f36a" />
+        </Pressable>
+        <Pressable style={styles.iconButton} onPress={() => {}}>
+          <Icon name="circle" size={28} color="#d8f36a" />
+        </Pressable>
+      </View>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+    backgroundColor: '#101714',
+    paddingHorizontal: 24,
+  },
+  header: {
+    height: 38,
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  brandMark: {
+    width: 30,
+    height: 30,
+    borderRadius: 10,
+    backgroundColor: '#d8f36a',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: 10,
+  },
+  brandMarkText: {
+    color: '#101714',
+    fontSize: 20,
+    fontWeight: '900',
+    fontStyle: 'italic',
+  },
+  eyebrow: {
+    color: '#d9e0d8',
+    fontSize: 11,
+    fontWeight: '800',
+    letterSpacing: 1.7,
+  },
+  headerSpacer: { flex: 1 },
+  liveBadge: {
+    height: 27,
+    borderRadius: 14,
+    backgroundColor: '#202a24',
+    paddingHorizontal: 10,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  liveDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: '#d8f36a' },
+  liveText: {
+    color: '#d8f36a',
+    fontSize: 10,
+    fontWeight: '800',
+    letterSpacing: 1,
+  },
+  intro: { marginTop: 26, marginBottom: 22 },
+  title: {
+    color: '#f4f6ef',
+    fontSize: 30,
+    fontWeight: '800',
+    lineHeight: 39,
+    letterSpacing: -0.8,
+  },
+  subtitle: { color: '#9ba79e', fontSize: 13, lineHeight: 20, marginTop: 8 },
+  previewFrame: {
+    flex: 1,
+    minHeight: 280,
+    maxHeight: 460,
+    borderRadius: 28,
+    overflow: 'hidden',
+    backgroundColor: '#28332d',
+    position: 'relative',
+  },
+  preview: { ...StyleSheet.absoluteFill },
+  cameraFallback: {
+    ...StyleSheet.absoluteFill,
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 24,
+  },
+  permissionIcon: { color: '#d8f36a', fontSize: 44, marginBottom: 12 },
+  fallbackTitle: {
+    color: '#f4f6ef',
+    fontSize: 15,
+    fontWeight: '700',
+    marginTop: 14,
+    textAlign: 'center',
+  },
+  permissionButton: {
+    backgroundColor: '#d8f36a',
+    paddingVertical: 12,
+    paddingHorizontal: 18,
+    borderRadius: 22,
+    marginTop: 16,
+  },
+  permissionButtonText: { color: '#101714', fontSize: 13, fontWeight: '800' },
+  previewScrim: {
+    ...StyleSheet.absoluteFill,
+    backgroundColor: 'rgba(6, 12, 8, 0.16)',
+  },
+  scanFrame: {
+    position: 'absolute',
+    left: '8%',
+    right: '8%',
+    top: '24%',
+    bottom: '24%',
+  },
+  corner: {
+    position: 'absolute',
+    width: 28,
+    height: 28,
+    borderColor: '#d8f36a',
+  },
+  topLeft: {
+    top: 0,
+    left: 0,
+    borderTopWidth: 3,
+    borderLeftWidth: 3,
+    borderTopLeftRadius: 9,
+  },
+  topRight: {
+    top: 0,
+    right: 0,
+    borderTopWidth: 3,
+    borderRightWidth: 3,
+    borderTopRightRadius: 9,
+  },
+  bottomLeft: {
+    bottom: 0,
+    left: 0,
+    borderBottomWidth: 3,
+    borderLeftWidth: 3,
+    borderBottomLeftRadius: 9,
+  },
+  bottomRight: {
+    bottom: 0,
+    right: 0,
+    borderBottomWidth: 3,
+    borderRightWidth: 3,
+    borderBottomRightRadius: 9,
+  },
+  scanHint: {
+    position: 'absolute',
+    bottom: -34,
+    alignSelf: 'center',
+    backgroundColor: 'rgba(16, 23, 20, 0.72)',
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 14,
+  },
+  scanHintText: { color: '#f4f6ef', fontSize: 11, fontWeight: '600' },
+  previewLabel: {
+    position: 'absolute',
+    left: 16,
+    top: 16,
+    backgroundColor: 'rgba(16, 23, 20, 0.72)',
+    borderRadius: 14,
+    paddingHorizontal: 11,
+    paddingVertical: 7,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 7,
+  },
+  labelDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: '#d8f36a',
+  },
+  previewLabelText: { color: '#fff', fontSize: 11, fontWeight: '700' },
+  footer: { alignItems: 'center', paddingTop: 18 },
+  tipRow: { flexDirection: 'row', alignItems: 'center', marginBottom: 18 },
+  tipIcon: { color: '#d8f36a', fontSize: 14, marginRight: 7 },
+  tipText: { color: '#aeb8b0', fontSize: 12 },
+  captureButton: {
+    height: 60,
+    width: '100%',
+    borderRadius: 30,
+    backgroundColor: '#d8f36a',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 11,
+  },
+  captureButtonPressed: { opacity: 0.82, transform: [{ scale: 0.98 }] },
+  captureIconOuter: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    borderWidth: 2,
+    borderColor: '#101714',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  captureIconInner: {
+    width: 16,
+    height: 16,
+    borderRadius: 8,
+    backgroundColor: '#101714',
+  },
+  captureButtonText: { color: '#101714', fontSize: 16, fontWeight: '800' },
+  footerCaption: { color: '#77847a', fontSize: 11, marginTop: 12 },
+
+  stickyBar: {
+    position: 'absolute',
+    bottom: 0,
+    left: 0,
+    right: 0,
+    height: 60,
+    flexDirection: 'row',
+    justifyContent: 'space-around',
+    alignItems: 'center',
+    backgroundColor: '#101714',
+    paddingTop: 8,
+  },
+  iconButton: {
+    padding: 10,
+  },
+  iconText: {
+    fontSize: 28,
+    color: '#d8f36a',
+  },
+});
+
+export default App;

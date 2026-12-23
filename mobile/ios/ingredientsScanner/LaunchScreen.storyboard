@@ -1,0 +1,82 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<document type="com.apple.InterfaceBuilder3.CocoaTouch.Storyboard.XIB" version="3.0" toolsVersion="15702" targetRuntime="iOS.CocoaTouch" propertyAccessControl="none" useAutolayout="YES" launchScreen="YES" useTraitCollections="YES" useSafeAreas="YES" colorMatched="YES" initialViewController="01J-lp-oVM">
+    <device id="retina4_7" orientation="portrait" appearance="light"/>
+    <dependencies>
+        <deployment identifier="iOS"/>
+        <plugIn identifier="com.apple.InterfaceBuilder.IBCocoaTouchPlugin" version="15704"/>
+        <capability name="Safe area layout guides" minToolsVersion="9.0"/>
+        <capability name="documents saved in the Xcode 8 format" minToolsVersion="8.0"/>
+        <capability name="Launch screens with custom UI" minToolsVersion="15.0"/>
+    </dependencies>
+    <scenes>
+        <!--View Controller-->
+        <scene sceneID="EHf-IW-A2E">
+            <objects>
+                <viewController id="01J-lp-oVM" sceneMemberID="viewController">
+                    <view key="view" contentMode="scaleToFill" id="Ze5-6b-2t3">
+                        <rect key="frame" x="0.0" y="0.0" width="375" height="667"/>
+                        <autoresizingMask key="autoresizingMask" widthSizable="YES" heightSizable="YES"/>
+                        <subviews>
+                            <view contentMode="scaleToFill" translatesAutoresizingMaskIntoConstraints="NO" id="BrandMarkView" backgroundColor="#d8f36a">
+                                <rect key="frame" x="159.5" y="271.5" width="56" height="56"/>
+                                <constraints>
+                                    <constraint firstAttribute="width" constant="56" id="width-BrandMark"/>
+                                    <constraint firstAttribute="height" constant="56" id="height-BrandMark"/>
+                                </constraints>
+                                <layerConfiguration>
+                                    <layer cornerRadius="16" masksToBounds="YES"/>
+                                </layerConfiguration>
+                                <subviews>
+                                    <label opaque="NO" clipsSubviews="YES" userInteractionEnabled="NO" contentMode="left" horizontalHuggingPriority="251" verticalHuggingPriority="251" text="i" textAlignment="center" lineBreakMode="middleTruncation" baselineAdjustment="alignBaselines" minimumFontSize="18" translatesAutoresizingMaskIntoConstraints="NO" id="BrandMarkText">
+                                        <rect key="frame" x="0.0" y="0.0" width="56" height="56"/>
+                                        <fontDescription key="fontDescription" type="system" pointSize="34" weight="ultraBold" style="italic"/>
+                                        <color key="textColor" red="0.06274509803921569" green="0.09019607843137255" blue="0.0784313725490196" alpha="1" colorSpace="custom" customColorSpace="sRGB"/>
+                                        <nil key="highlightedColor"/>
+                                        <constraints>
+                                            <constraint firstItem="BrandMarkText" firstAttribute="centerX" secondItem="BrandMarkView" secondAttribute="centerX" id="centerX-BrandMarkText"/>
+                                            <constraint firstItem="BrandMarkText" firstAttribute="centerY" secondItem="BrandMarkView" secondAttribute="centerY" id="centerY-BrandMarkText"/>
+                                        </constraints>
+                                    </label>
+                                </subviews>
+                            </view>
+                            <label opaque="NO" clipsSubviews="YES" userInteractionEnabled="NO" contentMode="left" horizontalHuggingPriority="251" verticalHuggingPriority="251" text="INGREDIENT SCANNER" textAlignment="center" lineBreakMode="middleTruncation" baselineAdjustment="alignBaselines" minimumFontSize="18" translatesAutoresizingMaskIntoConstraints="NO" id="TitleLabel">
+                                <rect key="frame" x="20" y="347" width="335" height="20"/>
+                                <fontDescription key="fontDescription" type="system" pointSize="17" weight="heavy"/>
+                                <color key="textColor" red="0.9568627450980393" green="0.9647058823529412" blue="0.9372549019607843" alpha="1" colorSpace="custom" customColorSpace="sRGB"/>
+                                <nil key="highlightedColor"/>
+                            </label>
+                            <label opaque="NO" clipsSubviews="YES" userInteractionEnabled="NO" contentMode="left" horizontalHuggingPriority="251" verticalHuggingPriority="251" text="이거 먹어도 될까 말까?" textAlignment="center" lineBreakMode="middleTruncation" baselineAdjustment="alignBaselines" minimumFontSize="18" translatesAutoresizingMaskIntoConstraints="NO" id="SubtitleLabel">
+                                <rect key="frame" x="20" y="375" width="335" height="16"/>
+                                <fontDescription key="fontDescription" type="system" pointSize="13" weight="regular"/>
+                                <color key="textColor" red="0.6078431372549019" green="0.6470588235294118" blue="0.6235294117647059" alpha="1" colorSpace="custom" customColorSpace="sRGB"/>
+                                <nil key="highlightedColor"/>
+                            </label>
+                            <activityIndicatorView opaque="NO" contentMode="scaleToFill" horizontalHuggingPriority="251" verticalHuggingPriority="251" color="#d8f36a" style="medium" translatesAutoresizingMaskIntoConstraints="NO" id="ActivityIndicator" animating="YES">
+                                <rect key="frame" x="175.5" y="411" width="20" height="20"/>
+                                <color key="color" red="0.8470588235294118" green="0.9529411764705882" blue="0.4156862745098039" alpha="1" colorSpace="custom" customColorSpace="sRGB"/>
+                            </activityIndicatorView>
+                        </subviews>
+                        <color key="backgroundColor" red="0.0" green="0.0" blue="0.0" alpha="1" colorSpace="custom" customColorSpace="sRGB"/>
+                        <constraints>
+                            <constraint firstItem="BrandMarkView" firstAttribute="centerX" secondItem="Ze5-6b-2t3" secondAttribute="centerX" id="centerX-BrandMarkView"/>
+                            <constraint firstItem="BrandMarkView" firstAttribute="centerY" secondItem="Ze5-6b-2t3" secondAttribute="centerY" multiplier="0.5" id="centerY-BrandMarkView"/>
+                            <constraint firstItem="TitleLabel" firstAttribute="top" secondItem="BrandMarkView" secondAttribute="bottom" constant="24" id="top-TitleLabel"/>
+                            <constraint firstItem="TitleLabel" firstAttribute="centerX" secondItem="Ze5-6b-2t3" secondAttribute="centerX" id="centerX-TitleLabel"/>
+                            <constraint firstItem="TitleLabel" firstAttribute="leading" secondItem="Ze5-6b-2t3" secondAttribute="leading" constant="20" id="leading-TitleLabel"/>
+                            <constraint firstItem="TitleLabel" firstAttribute="trailing" secondItem="Ze5-6b-2t3" secondAttribute="trailing" constant="-20" id="trailing-TitleLabel"/>
+                            <constraint firstItem="SubtitleLabel" firstAttribute="top" secondItem="TitleLabel" secondAttribute="bottom" constant="8" id="top-SubtitleLabel"/>
+                            <constraint firstItem="SubtitleLabel" firstAttribute="centerX" secondItem="Ze5-6b-2t3" secondAttribute="centerX" id="centerX-SubtitleLabel"/>
+                            <constraint firstItem="SubtitleLabel" firstAttribute="leading" secondItem="Ze5-6b-2t3" secondAttribute="leading" constant="20" id="leading-SubtitleLabel"/>
+                            <constraint firstItem="SubtitleLabel" firstAttribute="trailing" secondItem="Ze5-6b-2t3" secondAttribute="trailing" constant="-20" id="trailing-SubtitleLabel"/>
+                            <constraint firstItem="ActivityIndicator" firstAttribute="top" secondItem="SubtitleLabel" secondAttribute="bottom" constant="25" id="top-ActivityIndicator"/>
+                            <constraint firstItem="ActivityIndicator" firstAttribute="centerX" secondItem="Ze5-6b-2t3" secondAttribute="centerX" id="centerX-ActivityIndicator"/>
+                        </constraints>
+                        <viewLayoutGuide key="safeArea" id="Bcu-3y-fUS"/>
+                    </view>
+                </viewController>
+                <placeholder placeholderIdentifier="IBFirstResponder" id="iYj-Kq-Ea1" userLabel="First Responder" sceneMemberID="firstResponder"/>
+            </objects>
+            <point key="canvasLocation" x="52.173913043478265" y="375"/>
+        </scene>
+    </scenes>
+</document>
