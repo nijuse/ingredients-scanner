@@ -40,6 +40,32 @@ export interface RefineTextResponse {
   data: ScanResult;
 }
 
+export interface CompareRequest {
+  products: {
+    productName: string;
+    ingredients: string[];
+  }[];
+}
+
+export interface CompareResult {
+  products: {
+    name: string;
+    safe: number;
+    moderate: number;
+    avoid: number;
+    score: number;
+  }[];
+  recommendation: {
+    productName: string;
+    reason: string;
+  };
+}
+
+export interface CompareResponse {
+  status: 'ok';
+  data: CompareResult;
+}
+
 /**
  * Send image to backend for analysis
  * Backend performs OCR + AI analysis and returns refined result
@@ -60,14 +86,18 @@ export async function scanImage(imageUri: string): Promise<ScanResult> {
 
   formData.append('file', file);
 
-  console.log('[Scan API] Sending image to backend:', { uri: imageUri, filename, mimeType });
+  console.log('[Scan API] Sending image to backend:', {
+    uri: imageUri,
+    filename,
+    mimeType,
+  });
 
   const response = await fetch(`${API_BASE_URL}/scan`, {
     method: 'POST',
     body: formData as any, // React Native FormData works at runtime but types differ from web
     headers: {
       // Don't set Content-Type - let fetch set it with boundary for FormData
-      'Accept': 'application/json',
+      Accept: 'application/json',
     },
   });
 
@@ -124,6 +154,35 @@ export async function refineFromText(
 
   if (result.status !== 'ok') {
     throw new Error('정제 결과가 올바르지 않습니다.');
+  }
+
+  return result.data;
+}
+
+/**
+ * Compare multiple products using backend AI
+ */
+export async function compareProducts(
+  request: CompareRequest,
+): Promise<CompareResult> {
+  const response = await fetch(`${API_BASE_URL}/scan/compare`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Accept: 'application/json',
+    },
+    body: JSON.stringify(request),
+  });
+
+  if (!response.ok) {
+    const errorText = await response.text();
+    throw new Error(`제품 비교 실패: ${response.status} - ${errorText}`);
+  }
+
+  const result: CompareResponse = await response.json();
+
+  if (result.status !== 'ok') {
+    throw new Error('제품 비교 결과가 올바르지 않습니다.');
   }
 
   return result.data;

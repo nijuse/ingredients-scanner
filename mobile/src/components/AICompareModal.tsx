@@ -8,7 +8,7 @@ import {
   Pressable,
 } from 'react-native';
 import { MaterialIcons as Icon } from '@react-native-vector-icons/material-icons/static';
-import { classifyIngredients } from '@/utils/aiIngredientParser';
+import { compareProducts } from '@/services/api/scan.service';
 import type { AnalysisItem } from '@/store';
 
 interface AICompareModalProps {
@@ -63,7 +63,11 @@ function ingredientsMatch(ing1: string, ing2: string): boolean {
   return norm1.includes(norm2) || norm2.includes(norm1);
 }
 
-export function AICompareModal({ visible, onClose, items }: AICompareModalProps) {
+export function AICompareModal({
+  visible,
+  onClose,
+  items,
+}: AICompareModalProps) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [recommendation, setRecommendation] = useState<{
@@ -110,111 +114,23 @@ export function AICompareModal({ visible, onClose, items }: AICompareModalProps)
       setRecommendation(null);
 
       try {
-        // Collect all unique ingredients from all products
-        const currentCompareItems: CompareItemInternal[] = items.map((item: AnalysisItem) => ({
-          productName: item.productName,
-          ingredients: item.result.ingredients ?? [],
-          productSafetyClassification: item.result.productSafetyClassification,
-          safetyClassification: item.result.safetyClassification,
-        }));
-
-        const allIngredients = Array.from(
-          new Set(currentCompareItems.flatMap((item: CompareItemInternal) => item.ingredients)),
-        );
-
-        // Classify all ingredients
-        const classificationResult = await classifyIngredients(allIngredients);
-
-        // Check for AI classification error
-        if (classificationResult.error) {
-          throw new Error(classificationResult.error);
-        }
-
-        // Build a lookup map for fuzzy ingredient matching
-        const classificationMap = new Map<string, typeof classificationResult.ingredientClassifications[0]>();
-        for (const ic of classificationResult.ingredientClassifications) {
-          classificationMap.set(normalizeIngredientName(ic.name), ic);
-        }
-
-        // Build comparison summary
-        const productSummaries: ProductSummary[] = currentCompareItems.map((item: CompareItemInternal) => {
-          // Count ingredients by category using fuzzy matching
-          let itemAvoidCount = 0;
-          let itemSafeCount = 0;
-          let itemModerateCount = 0;
-
-          for (const ing of item.ingredients) {
-            const normIng = normalizeIngredientName(ing);
-            const matched = classificationMap.get(normIng);
-
-            if (matched) {
-              if (matched.category === 'avoid') itemAvoidCount++;
-              else if (matched.category === 'safe') itemSafeCount++;
-              else itemModerateCount++;
-            } else {
-              // If no match, check for partial matches
-              let found = false;
-              for (const [key, ic] of classificationMap.entries()) {
-                if (ingredientsMatch(ing, key)) {
-                  if (ic.category === 'avoid') itemAvoidCount++;
-                  else if (ic.category === 'safe') itemSafeCount++;
-                  else itemModerateCount++;
-                  found = true;
-                  break;
-                }
-              }
-              if (!found) itemModerateCount++; // Default to moderate if unclassified
-            }
-          }
-
-          return {
-            name: item.productName,
-            safe: itemSafeCount,
-            moderate: itemModerateCount,
-            avoid: itemAvoidCount,
-            productCategory: item.productSafetyClassification?.category ?? 'moderate',
-            productReason: item.productSafetyClassification?.reason || '',
-          };
+        const result = await compareProducts({
+          products: items.map(item => ({
+            productName: item.productName,
+            ingredients: item.result.ingredients ?? [],
+          })),
         });
 
-        // Determine winner (least avoid ingredients, most safe ingredients)
-        const scored: ScoredProductSummary[] = productSummaries.map((p: ProductSummary) => ({
-          ...p,
-          score: p.safe * 2 - p.avoid * 3 + p.moderate * 0.5,
-        }));
-        scored.sort((a: ScoredProductSummary, b: ScoredProductSummary) => b.score - a.score);
-
-
-        const winner = scored[0];
-        console.log('[AICompareModal] Winner:', winner);
-
-        // Generate brief recommendation reason (2 lines)
-        const winnerAvoidCount = winner.avoid;
-        const winnerSafeCount = winner.safe;
-
-        let reason = '';
-        if (winnerAvoidCount === 0 && winnerSafeCount > 0) {
-          reason = `${winner.name}은(는) 피해야 할 원재료가 없고, ${winnerSafeCount}개의 좋은 원재료를 포함하고 있습니다.`;
-        } else if (winnerAvoidCount === 0) {
-          reason = `${winner.name}은(는) 피해야 할 원재료가 없어 가장 안전합니다.`;
-        } else if (winnerSafeCount > 0) {
-          reason = `${winner.name}은(는) ${winnerSafeCount}개의 좋은 원재료가 있고, 피해야 할 원재료가 ${winnerAvoidCount}개로 가장 적습니다.`;
-        } else {
-          reason = `${winner.name}은(는) 피해야 할 원재료가 ${winnerAvoidCount}개로 가장 적어 비교적 안전합니다.`;
-        }
-
-        console.log('[AICompareModal] Setting recommendation:', { productName: winner.name, reason });
-
         if (isMounted) {
-          setRecommendation({
-            productName: winner.name,
-            reason,
-          });
+          setRecommendation(result.recommendation);
         }
       } catch (e) {
-        console.error('[AICompareModal] AI comparison failed:', e);
+        console.error('[AICompareModal] Backend comparison failed:', e);
+
         if (isMounted) {
-          setAiError('AI 비교 분석 중 오류가 발생했습니다. 다시 시도해 주세요.');
+          setAiError(
+            'AI 비교 분석 중 오류가 발생했습니다. 다시 시도해 주세요.',
+          );
         }
       } finally {
         if (isMounted) {
