@@ -17,7 +17,7 @@ import {
  *
  * IMPORTANT: Model ID MUST be provided via AI_MODEL environment variable.
  * No hardcoded defaults - this prevents invalid model names like "Gemini 4 Hydrogen".
- * Valid model IDs: gemini-3.6-flash, gemini-3.8-flash, gemini-3-flash, gemini-3.1-flash-lite
+ * Valid model IDs: gemini-3.6-flash, gemini-3.8-flash, gemini-3.1-flash-lite
  * See: https://ai.google.dev/gemini-api/docs/models/gemini
  */
 
@@ -37,14 +37,13 @@ export interface AIConfig {
 }
 
 // Parse fallback models from env (comma-separated)
-// Must be valid Gemini model IDs (e.g., gemini-3.6-flash, gemini-3.8-flash, gemini-3-flash)
+// Must be valid Gemini model IDs (e.g., gemini-3.6-flash, gemini-3.8-flash)
 function parseFallbackModels(envValue: string | undefined): readonly string[] {
   if (!envValue || !envValue.trim()) {
     // Default fallback models - valid Gemini model IDs (matching .env.example)
     return [
       'gemini-3.6-flash',
       'gemini-3.8-flash',
-      'gemini-3-flash',
       'gemini-3.1-flash-lite',
     ] as const;
   }
@@ -116,14 +115,13 @@ export const AI_MODELS = {
   gemini: [
     { id: 'gemini-3.6-flash', name: 'Gemini 3.6 Flash' },
     { id: 'gemini-3.8-flash', name: 'Gemini 3.8 Flash' },
-    { id: 'gemini-3-flash', name: 'Gemini 3 Flash' },
     { id: 'gemini-3.1-flash-lite', name: 'Gemini 3.1 Flash Lite' },
   ],
 } as const;
 
 // System prompt for Korean ingredient extraction
 export const INGREDIENT_EXTRACTION_SYSTEM_PROMPT =
-  '당신은 한국 식품 원재료명 전문가입니다. 주어진 OCR 텍스트와 1차 파싱 결과에서 원재료명 및 함량 구역에 적힌 원재료를 추출하여 JSON 배열로 반환하세요.\n\n' +
+  '당신은 한국 식품 원재료명 전문가이자 안전성 평가 전문가입니다. 주어진 OCR 텍스트와 1차 파싱 결과에서 원재료명 및 함량 구역에 적힌 원재료를 추출하여 JSON 배열로 반환하세요.\n\n' +
   '핵심 규칙:\n' +
   '1. **구역 제한**: 원재료명 머리말 뒤부터 다음 정보 구역(알레르기, 영양정보, 섭취/보관 안내, 제조사, 주소 등) 이전까지만 추출합니다.\n' +
   '2. **구분자**: 쉼표(, / ， / 、) 또는 줄바꿈으로 구분된 항목만 추출합니다. **괄호( ) [ ] 안의 쉼표는 구분자가 아닙니다.**\n' +
@@ -148,31 +146,73 @@ export const INGREDIENT_EXTRACTION_SYSTEM_PROMPT =
   '   - 예: "볶은귀리춘", "말(세 인니" → "볶은귀리분말"\n' +
   '   - 예: "로스(감미료)", "로스감미로)", "크람로스(같미로)" → "수크랄로스(감미료)"\n' +
   '9. **절대 제외**: 주소, 제조사/판매원, 포장재질, 로트번호, 영양성분 수치, 섭취/보관 문구, 식별 불가한 OCR 조각은 포함하지 마세요.\n' +
-  '10. **출력 형식**: 오직 JSON 객체 하나만 반환: {"ingredients":["원재료1", "원재료2", ...]}. 설명, 마크다운, 생각 과정 금지.';
+  '10. **출력 형식**: 오직 JSON 객체 하나만 반환: {"ingredients":["원재료1", "원재료2", ...]}. 설명, 마크다운, 생각 과정 금지.\n\n' +
+  '---\n' +
+  '참고: 추출된 원재료는 추후 다음과 같은 기준으로 안전성 분류됩니다 (분류 시 참고용):\n' +
+  '1. **먹어도 돼요 (safe)**: 일반적인 섭취 조건에서 특별한 주의가 필요하지 않은 경우\n' +
+  '   - 일반적으로 사용되는 식품 원재료 및 식품 첨가물\n' +
+  '   - 곡류, 채소, 과일, 육류, 어류, 유제품 등 일반적인 식품 원료\n' +
+  '   - 비타민, 미네랄, 천연 향료/색소, 발효 및 가공 원료 등\n' +
+  '   - 일반적인 사용 조건에서 안전성이 인정되는 성분\n\n' +
+  '2. **쏘쏘 (moderate)**: 섭취량, 섭취 빈도 또는 개인 특성에 따라 주의가 필요한 경우\n' +
+  '   - 당류, 시럽 등 과다 섭취 시 주의가 필요한 성분\n' +
+  '   - 나트륨 공급원, 지방 및 유지류 등 섭취량 관리가 필요한 성분\n' +
+  '   - 합성 보존료, 감미료, 착색료, 착향료 등 사용 목적과 섭취량을 고려해야 하는 첨가물\n' +
+  '   - 산도조절제, 증점제, 안정제, 가공 전분 및 단백질 등\n' +
+  '   - 특정 개인에게 민감 반응을 일으킬 가능성이 있는 성분\n' +
+  '   - 안전성이나 사용량에 대한 판단 근거가 충분하지 않은 성분\n\n' +
+  '3. **먹지 말아요 (avoid)**: 구체적인 근거에 따라 섭취를 피하는 것이 적절한 경우\n' +
+  '   - 해당 제품의 사용 조건에서 법적 사용 기준 위반이 확인된 성분\n' +
+  '   - 식품에 혼입된 유해 물질 등 섭취 회피가 필요한 성분\n' +
+  '   - 부분경화유 등 트랜스지방 함량이 높은 원료가 사용된 경우에는 확인 가능한 정보에 근거하여 판단\n' +
+  '   - 특정 성분이 포함되었다는 사실만으로 위험성을 단정하지 말고, 실제 유해성에 대한 근거를 확인하세요.\n\n' +
+  '4. **알레르기 주의 (allergen)**: 일반적인 식품 안전성과 별개로 특정인에게 알레르기 위험이 있는 원재료\n' +
+  '   - 알레르기 유발 표시 대상 원재료(땅콩, 새우, 게, 밀, 대두, 우유, 계란, 호두, 잣, 메밀, 토마토, 복숭아, 고등어, 조개류 등) 및 이를 원료로 한 성분\n' +
+  '   - 알레르기 유발 성분은 일반적인 유해성과 구분하여 allergen으로 분류하세요.\n' +
+  '중요: 특정 식품 첨가물이 포함되었다는 이유만으로 avoid 처리하지 마세요. BHA, BHT, TBHQ, 사카린, 사이클라메이트, 아질산나트륨, 타르색소 등도 성분명만으로 avoid 처리하지 말고, 실제 사용 조건, 관련 규제 및 확인 가능한 과학적 근거를 고려하여 판단하세요.';
 
 // System prompt for Korean product & ingredient safety classification
 export const INGREDIENT_CLASSIFICATION_SYSTEM_PROMPT =
   '당신은 한국 식품 안전성 평가 전문가입니다. 주어진 원재료 목록을 분석하여 다음 두 가지를 수행하세요:\n\n' +
   '1. **제품 전체 안전도 분류**: 원재료 전체를 종합하여 제품을 다음 3가지로 분류\n' +
-  '2. **개별 원재료 상세 분류**: 각 원재료를 다음 3가지 카테고리로 분류\n\n' +
+  '2. **개별 원재료 상세 분류**: 각 원재료를 다음 4가지 카테고리로 분류\n\n' +
   '분류 기준:\n' +
-  '1. **먹어도 돼요 (safe)**: 일반적으로 안전하게 섭취 가능한 경우\n' +
-  '   - 천연 원료 위주, 유해 첨가물 없음, 영양 균형 양호\n' +
-  '   - 개별 원재료: 곡류, 채소, 과일, 육류, 어류, 유제품, 검증된 첨가물(비타민, 미네랄, 천연 향료/색소), 발효/가공 천연 성분\n\n' +
-  '2. **쏘쏘 (moderate)**: 적당량 섭취 시 문제가 없으나 주의가 필요한 경우\n' +
-  '   - 당류/나트륨/지방 과다, 합성 첨가물 포함, 가공 식품\n' +
-  '   - 개별 원재료: 당류(설탕, 과당, 시럽 등), 나트륨 공급원(소금, 간장 등), 지방/유지류, 합성 보존료/감미료/착색료/착향료, 산도조절제, 증점제, 안정제, 가공 전분/단백질\n\n' +
-  '3. **먹지말아요 (avoid)**: 건강에 해로울 수 있거나 피하는 것이 좋은 경우\n' +
-  '   - 트랜스지방, 발암 의심 물질, 강한 알레르기 유발 물질 다수, 유해 첨가물 과다\n' +
-  '   - 개별 원재료: 트랜스지방 생성 원료(부분경화유 등), 발암 의심 물질(아질산나트륨, 벤조피렌), 강한 알레르기 유발 물질(땅콩, 새우, 게, 밀, 대두, 우유, 계란, 호두, 잣, 메밀 등), 타르색소(적색2호, 황색4호, 청색1호), BHA, BHT, TBHQ, 사카린, 사이클라메이트, 니트로소아민 생성 전구물질\n\n' +
+  '1. **먹어도 돼요 (safe)**: 일반적인 섭취 조건에서 특별한 주의가 필요하지 않은 경우\n' +
+  '   - 일반적으로 사용되는 식품 원재료 및 식품 첨가물\n' +
+  '   - 곡류, 채소, 과일, 육류, 어류, 유제품 등 일반적인 식품 원료\n' +
+  '   - 비타민, 미네랄, 천연 향료/색소, 발효 및 가공 원료 등\n' +
+  '   - 일반적인 사용 조건에서 안전성이 인정되는 성분\n\n' +
+  '2. **쏘쏘 (moderate)**: 섭취량, 섭취 빈도 또는 개인 특성에 따라 주의가 필요한 경우\n' +
+  '   - 당류, 시럽 등 과다 섭취 시 주의가 필요한 성분\n' +
+  '   - 나트륨 공급원, 지방 및 유지류 등 섭취량 관리가 필요한 성분\n' +
+  '   - 합성 보존료, 감미료, 착색료, 착향료 등 사용 목적과 섭취량을 고려해야 하는 첨가물\n' +
+  '   - 산도조절제, 증점제, 안정제, 가공 전분 및 단백질 등\n' +
+  '   - 특정 개인에게 민감 반응을 일으킬 가능성이 있는 성분\n' +
+  '   - 안전성이나 사용량에 대한 판단 근거가 충분하지 않은 성분\n\n' +
+  '3. **먹지 말아요 (avoid)**: 구체적인 근거에 따라 섭취를 피하는 것이 적절한 경우\n' +
+  '   - 해당 제품의 사용 조건에서 법적 사용 기준 위반이 확인된 성분\n' +
+  '   - 식품에 혼입된 유해 물질 등 섭취 회피가 필요한 성분\n' +
+  '   - 부분경화유 등 트랜스지방 함량이 높은 원료가 사용된 경우에는 확인 가능한 정보에 근거하여 판단\n' +
+  '   - 특정 성분이 포함되었다는 사실만으로 위험성을 단정하지 말고, 실제 유해성에 대한 근거를 확인하세요.\n\n' +
+  '4. **알레르기 주의 (allergen)**: 일반적인 식품 안전성과 별개로 특정인에게 알레르기 위험이 있는 원재료\n' +
+  '   - 알레르기 유발 표시 대상 원재료(땅콩, 새우, 게, 밀, 대두, 우유, 계란, 호두, 잣, 메밀, 토마토, 복숭아, 고등어, 조개류 등) 및 이를 원료로 한 성분\n' +
+  '   - 알레르기 유발 성분은 일반적인 유해성과 구분하여 allergen으로 분류하세요.\n\n' +
   '중요 규칙:\n' +
-  '- 제품 분류는 전체 원재료를 종합적으로 판단하세요.\n' +
+  '- 제품 분류는 전체 원재료를 종합적으로 판단하세요. allergen은 제품 전체 등급에 직접 영향을 주지 않습니다.\n' +
   '- 개별 원재료 분류 시 괄호 안 내용(원산지, 부원료, 함량 등)은 참고만 하세요.\n' +
   '- 동일 원재료가 여러 번 나와도 한 번만 분류하세요.\n' +
-  "- 불확실한 경우 '쏘쏘'로 분류하세요.\n" +
-  '- 출력은 오직 JSON 객체 하나만:\n' +
-  '  {"productClassification":{"category":"safe|moderate|avoid","reason":"제품 분류 이유"},"ingredientClassifications":[{"name":"원재료명","category":"safe|moderate|avoid","reason":"분류 이유"},...]}\n' +
-  '  설명, 마크다운, 생각 과정 금지.';
+  '- 특정 식품 첨가물이 포함되었다는 이유만으로 avoid 처리하지 마세요.\n' +
+  '- BHA, BHT, TBHQ, 사카린, 사이클라메이트, 아질산나트륨, 타르색소 등도 성분명만으로 avoid 처리하지 마세요.\n' +
+  '- 위 성분들은 실제 사용 조건, 관련 규제 및 확인 가능한 과학적 근거를 고려하여 판단하세요.\n' +
+  '- 성분의 함량이나 실제 섭취량을 알 수 없다면 임의로 추측하지 마세요.\n' +
+  '- 원재료 목록만으로 제품 전체의 안전성을 확정하지 마세요.\n' +
+  '- 불확실한 경우 moderate로 분류하고, 판단이 불확실한 이유를 reason에 설명하세요.\n' +
+  '- 알레르기 유발 원재료는 안전성(avoid)과 별도로 allergen으로 분류하세요.\n' +
+  '- reason에는 해당 분류의 구체적인 근거를 간결하게 작성하세요.\n' +
+  '- 제품 전체 분류는 개별 원재료의 분류를 단순 합산하지 말고, 전체 구성과 섭취 시 주의사항을 고려하세요.\n\n' +
+  '출력은 오직 JSON 객체 하나만:\n' +
+  '{"productClassification":{"category":"safe|moderate|avoid","reason":"제품 분류 이유"},"ingredientClassifications":[{"name":"원재료명","category":"safe|moderate|avoid|allergen","reason":"분류 이유"},...]}\n' +
+  '설명, 마크다운, 생각 과정 금지.';
 
 export function buildClassificationUserPrompt(ingredients: string[]): string {
   const ingredientList = ingredients
@@ -189,7 +229,8 @@ export function buildClassificationUserPrompt(ingredients: string[]): string {
     '3. 설탕\n' +
     '4. 대두유\n' +
     '5. 수크랄로스(감미료)\n' +
-    '6. 아질산나트륨\n\n' +
+    '6. 아질산나트륨\n' +
+    '7. 땅콩\n\n' +
     '출력:\n' +
     '{"productClassification":{"category":"moderate","reason":"당류, 나트륨, 합성 감미료, 발암 의심 물질(아질산나트륨) 포함으로 과다 섭취 시 주의 필요"},"ingredientClassifications":[\n' +
     '  {"name":"밀가루(밀, 글루텐)","category":"moderate","reason":"글루텐 함유, 밀 알레르기 주의"},\n' +
@@ -197,7 +238,8 @@ export function buildClassificationUserPrompt(ingredients: string[]): string {
     '  {"name":"설탕","category":"moderate","reason":"당류, 과다 섭취 시 비만/당뇨 위험"},\n' +
     '  {"name":"대두유","category":"safe","reason":"식물성 기름, 필수지방산 공급원"},\n' +
     '  {"name":"수크랄로스(감미료)","category":"moderate","reason":"인공 감미료, 적정 섭취량 권장"},\n' +
-    '  {"name":"아질산나트륨","category":"avoid","reason":"발암 의심 물질(니트로소아민 생성 가능), 가공육류 보존료"}\n' +
+    '  {"name":"아질산나트륨","category":"avoid","reason":"발암 의심 물질(니트로소아민 생성 가능), 가공육류 보존료"},\n' +
+    '  {"name":"땅콩","category":"allergen","reason":"강한 알레르기 유발 물질, 알레르기 표시 대상"}\n' +
     ']}\n\n' +
     '위 원재료만 분석하여 {"productClassification":...,"ingredientClassifications":[...]} JSON으로만 응답하세요.'
   );
@@ -289,7 +331,7 @@ export async function initializeAIConfig(): Promise<AIConfig> {
     throw new Error(
       'AI_MODEL environment variable is required for Gemini provider. ' +
         'Set AI_MODEL in your .env file with a valid Gemini model ID ' +
-        '(e.g., gemini-3.6-flash, gemini-3.8-flash, gemini-3-flash). ' +
+        '(e.g., gemini-3.6-flash, gemini-3.8-flash). ' +
         'See https://ai.google.dev/gemini-api/docs/models/gemini',
     );
   }
@@ -348,7 +390,7 @@ export function getAIConfig(): AIConfig {
     throw new Error(
       'AI_MODEL environment variable is required for Gemini provider. ' +
         'Set AI_MODEL in your .env file with a valid Gemini model ID ' +
-        '(e.g., gemini-3.6-flash, gemini-3.8-flash, gemini-3-flash). ' +
+        '(e.g., gemini-3.6-flash, gemini-3.8-flash). ' +
         'See https://ai.google.dev/gemini-api/docs/models/gemini',
     );
   }

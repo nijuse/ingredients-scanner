@@ -1,12 +1,15 @@
 import { extractIngredientSection } from '@/utils/ingredientSection';
 
-/** 안전도 분류 타입 (제품 및 원재료 공통) */
-export type SafetyCategory = 'safe' | 'moderate' | 'avoid';
+/** 원재료 안전도 분류 타입 (allergen 포함) */
+export type IngredientSafetyCategory = 'safe' | 'moderate' | 'avoid' | 'allergen';
+
+/** 제품 안전도 분류 타입 (allergen 제외 - 제품 전체는 알레르기 카테고리가 될 수 없음) */
+export type ProductSafetyCategory = 'safe' | 'moderate' | 'avoid';
 
 /** 분류된 원재료 (상세 설명 포함) */
 export type CategorizedIngredient = {
   name: string;
-  category: SafetyCategory;
+  category: IngredientSafetyCategory;
   reason?: string;
 };
 
@@ -15,11 +18,12 @@ export type IngredientSafetyClassification = {
   safe: CategorizedIngredient[];
   moderate: CategorizedIngredient[];
   avoid: CategorizedIngredient[];
+  allergen: CategorizedIngredient[];
 };
 
 /** 제품 안전도 분류 결과 */
 export type ProductSafetyClassification = {
-  category: SafetyCategory;
+  category: ProductSafetyCategory;
   reason: string;
 };
 

@@ -20,10 +20,13 @@ import {
   mergeAdditionalReadings,
   mergeReadings,
   parseLabel,
-  refineWithAI,
   norm,
   similarToken,
 } from '@/utils/labelParser';
+import {
+  refineFromText,
+  type ScanResult as APIScanResult,
+} from '@/services/api/scan.service';
 
 export function useScanController() {
   const device = useCameraDevice('back');
@@ -34,7 +37,13 @@ export function useScanController() {
     frameSkipThreshold: 8,
   });
   const scanningSV = useMemo(() => createSynchronizable(false), []);
+  const isFinishingSV = useMemo(() => createSynchronizable(false), []);
   const actions = useAppActions();
+
+  const finishRef = useRef<() => void>(() => {});
+  const scanStartTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(
+    null,
+  );
 
   const {
     isScanning,
@@ -64,12 +73,6 @@ export function useScanController() {
   useEffect(() => {
     actions.setCameraDevice(device);
   }, [device, actions]);
-
-  const finishRef = useRef<() => void>(() => {});
-  const scanStartTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(
-    null,
-  );
-  const isFinishingRef = useRef(false);
 
   // handleScanError must be defined before handleText since handleText uses it
   const handleScanError = useCallback(
@@ -130,25 +133,22 @@ export function useScanController() {
 
       try {
         const isBlocking = scanningSV.getBlocking();
-        // console.log('[Scan] onFrame: blocking=', isBlocking); // Uncomment for verbose frame logs
-        if (isBlocking && !isFinishingRef.current) {
+        const isFinishing = isFinishingSV.getBlocking();
+
+        if (isBlocking && !isFinishing) {
           const output = scanText(frame);
+
           if (output.resultText) {
-            console.log('[Scan] OCR detected text:', output.resultText.substring(0, 100));
             scheduleOnRN(handleText, output.resultText);
           }
         }
       } catch (error) {
-        // Errors in worklet - schedule error handling on RN thread
         console.error('[Scan Error] frameOutput:', error);
-        // We can't call handleScanError directly from worklet
-        // The error will be caught by the JS thread when scheduleOnRN executes
       } finally {
         frame.dispose();
       }
     },
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [isFinishingRef, scanText, handleText],
+    [scanningSV, isFinishingSV, scanText, handleText],
   );
 
   const frameOutput = useFrameOutput({
@@ -180,7 +180,7 @@ export function useScanController() {
     () => () => {
       clearScanStartTimeout();
       scanningSV.setBlocking(false);
-      isFinishingRef.current = false;
+      isFinishingSV.setBlocking(false);
     },
     [clearScanStartTimeout, scanningSV],
   );
@@ -219,21 +219,14 @@ export function useScanController() {
         console.log('scanRevision:', scanRevision);
 
         // Bypass cache on first scan or when there are many uncertain items
-        // (stale cache is most problematic on initial scan)
         const uncertainCount = (merged.uncertain ?? []).length;
         const shouldBypassCache = scanRevision === 1 || uncertainCount > 10;
 
         actions.setAIStatus('refining');
         actions.setAIErrorMessage('');
 
-        // Timeout wrapper for AI call - account for fallback models which may take longer (cold start)
-        // Fallback models in callAIWithRetry get 2x timeout each. Add buffer for multiple fallbacks.
-        const config = getAIConfig();
-        // FALLBACK_MODELS from ai config: gemini-3.6-flash, gemini-3.8-flash, gemini-3-flash, gemini-3.1-flash-lite
-        const FALLBACK_MODELS_COUNT = 4;
-        // Timeout = first model timeout + (fallback count * fallback timeout) + buffer
-        // First model: config.timeoutMs (30s), each fallback: config.timeoutMs * 2 (60s)
-        const AI_TIMEOUT_MS = config.timeoutMs + FALLBACK_MODELS_COUNT * config.timeoutMs * 2 + 10_000; // ~280s total
+        // Timeout wrapper for backend API call
+        const AI_TIMEOUT_MS = 120_000; // 2 minutes for backend (includes fallback models)
         let timeoutId: ReturnType<typeof setTimeout> | null = null;
         let isCancelled = false;
 
@@ -246,53 +239,115 @@ export function useScanController() {
           }, AI_TIMEOUT_MS);
         });
 
-        console.log('[Scan] Starting AI refinement promise...');
-        const aiPromise = refineWithAI(rawText, merged, scanRevision, {
-          bypassCache: shouldBypassCache,
-        });
+        console.log('[Scan] Starting backend AI refinement...');
 
-        Promise.race([aiPromise, timeoutPromise])
-          .then(refined => {
+        // Prepare request for backend
+        const request = {
+          rawOcrText: rawText,
+          parsedIngredients: merged.ingredients,
+          uncertainIngredients: merged.uncertain ?? [],
+        };
+
+        const apiPromise = refineFromText(request);
+
+        Promise.race([apiPromise, timeoutPromise])
+          .then((apiResult: APIScanResult) => {
             if (timeoutId) clearTimeout(timeoutId);
             if (isCancelled) return;
 
             // === AI 검토 후 콘솔 출력 ===
-            console.log('=== [AI 검토 후] ===');
-            console.log('AI 정제 결과:', {
-              ingredients: refined.ingredients,
-              uncertain: refined.uncertain,
-              allergens: refined.allergens,
-              score: refined.score,
-              safetyClassification: refined.safetyClassification,
-              productSafetyClassification: refined.productSafetyClassification,
+            console.log('=== [AI 검토 후 - 백엔드] ===');
+            console.log('백엔드 정제 결과:', {
+              ingredients: apiResult.ingredients,
+              safetyClassification: apiResult.safetyClassification
+                ? {
+                    safe: apiResult.safetyClassification.safe.map(item => ({
+                      ...item,
+                      category: 'safe' as const,
+                    })),
+                    moderate: apiResult.safetyClassification.moderate.map(
+                      item => ({
+                        ...item,
+                        category: 'moderate' as const,
+                      }),
+                    ),
+                    avoid: apiResult.safetyClassification.avoid.map(item => ({
+                      ...item,
+                      category: 'avoid' as const,
+                    })),
+                    allergen: apiResult.safetyClassification.allergen.map(
+                      item => ({
+                        ...item,
+                        category: 'allergen' as const,
+                      }),
+                    ),
+                  }
+                : undefined,
+              productSafetyClassification:
+                apiResult.productSafetyClassification,
             });
             console.log('변화된 항목 수:', {
               before: merged.ingredients.length,
-              after: refined.ingredients.length,
-              diff: refined.ingredients.length - merged.ingredients.length,
+              after: apiResult.ingredients.length,
+              diff: apiResult.ingredients.length - merged.ingredients.length,
             });
             console.log(
               '제거된 항목:',
               merged.ingredients.filter(
-                i => !refined.ingredients.some(r => r === i),
+                i => !apiResult.ingredients.some(r => r === i),
               ),
             );
             console.log(
               '추가된 항목:',
-              refined.ingredients.filter(
+              apiResult.ingredients.filter(
                 i => !merged.ingredients.some(m => m === i),
               ),
             );
 
-            // AI 정제가 실제로 의미 있는 결과를 냈는지 확인
-            // - safetyClassification 또는 productSafetyClassification이 추가되었으면 성공
-            // - ingredients가 비어있으면 실패
-            const hasSafetyClassification = refined.safetyClassification &&
-              (refined.safetyClassification.safe.length > 0 ||
-               refined.safetyClassification.moderate.length > 0 ||
-               refined.safetyClassification.avoid.length > 0);
-            const hasProductSafetyClassification = !!refined.productSafetyClassification;
-            const hasValidIngredients = refined.ingredients.length > 0;
+            // Check if result has valid classifications
+            const hasSafetyClassification =
+              apiResult.safetyClassification &&
+              (apiResult.safetyClassification.safe.length > 0 ||
+                apiResult.safetyClassification.moderate.length > 0 ||
+                apiResult.safetyClassification.avoid.length > 0 ||
+                apiResult.safetyClassification.allergen.length > 0);
+            const hasProductSafetyClassification =
+              !!apiResult.productSafetyClassification;
+            const hasValidIngredients = apiResult.ingredients.length > 0;
+
+            // Convert backend response to ParsedLabel format
+            const refined: ParsedLabel = {
+              ingredients: apiResult.ingredients,
+              uncertain: [], // Backend already refines everything, no uncertain items
+              allergens: merged.allergens, // Keep allergens from rule-based parser
+              score: apiResult.ingredients.length,
+              safetyClassification: apiResult.safetyClassification
+                ? {
+                    safe: apiResult.safetyClassification.safe.map(item => ({
+                      ...item,
+                      category: 'safe' as const,
+                    })),
+                    moderate: apiResult.safetyClassification.moderate.map(
+                      item => ({
+                        ...item,
+                        category: 'moderate' as const,
+                      }),
+                    ),
+                    avoid: apiResult.safetyClassification.avoid.map(item => ({
+                      ...item,
+                      category: 'avoid' as const,
+                    })),
+                    allergen: apiResult.safetyClassification.allergen.map(
+                      item => ({
+                        ...item,
+                        category: 'allergen' as const,
+                      }),
+                    ),
+                  }
+                : undefined,
+              productSafetyClassification:
+                apiResult.productSafetyClassification,
+            };
 
             if (!hasSafetyClassification && !hasProductSafetyClassification) {
               if (hasValidIngredients) {
@@ -307,44 +362,50 @@ export function useScanController() {
             }
 
             // Determine which uncertain items were confirmed by AI
-            // (they appear in refined.ingredients but were in merged.uncertain or existingResult?.uncertain)
             const allUncertain = [
               ...(merged.uncertain ?? []),
               ...(existingResult?.uncertain ?? []),
             ];
             const newlyConfirmed = allUncertain.filter(uncertainItem =>
-              refined.ingredients.some(ing =>
+              apiResult.ingredients.some(ing =>
                 similarToken(norm(ing), norm(uncertainItem)),
               ),
             );
 
             // Update reviewedUncertain to include newly confirmed items
-            // Use functional update to avoid stale closure in async callback
             actions.setReviewedUncertain((prev: string[]) => [
               ...new Set([...prev, ...newlyConfirmed]),
             ]);
 
-            // Only update the result if scanRevision still matches (prevent stale results from overwriting newer scans)
+            // Only update the result if scanRevision still matches
             if (actions.getScanRevision() === scanRevision) {
-              // AI has reviewed the complete combined data (previous confirmed + new scan).
-              // Replace the result entirely with AI-refined version.
-              // Product name is stored separately in the store.
               actions.setResult(refined);
 
               // Auto-update saved analysis with AI-refined result if this is an additional scan on a saved item
-              const { cameFromList: aiCameFromList, analysisId: aiAnalysisId, productName: aiProductName } = useAppStore.getState();
+              const {
+                cameFromList: aiCameFromList,
+                analysisId: aiAnalysisId,
+                productName: aiProductName,
+              } = useAppStore.getState();
               if (aiCameFromList && aiAnalysisId) {
-                console.log('[Scan] Auto-updating saved analysis after AI refinement:', aiAnalysisId);
-                historyStore.updateSavedAnalysis(aiAnalysisId, {
-                  productName: aiProductName,
-                  result: refined,
-                }).then(updated => {
-                  if (updated) {
-                    console.log('[Scan] Saved analysis auto-updated with AI result successfully');
-                  } else {
-                    console.warn('[Scan] AI auto-update failed');
-                  }
-                });
+                console.log(
+                  '[Scan] Auto-updating saved analysis after AI refinement:',
+                  aiAnalysisId,
+                );
+                historyStore
+                  .updateSavedAnalysis(aiAnalysisId, {
+                    productName: aiProductName,
+                    result: refined,
+                  })
+                  .then(updated => {
+                    if (updated) {
+                      console.log(
+                        '[Scan] Saved analysis auto-updated with AI result successfully',
+                      );
+                    } else {
+                      console.warn('[Scan] AI auto-update failed');
+                    }
+                  });
               }
             }
 
@@ -354,21 +415,23 @@ export function useScanController() {
           })
           .catch(error => {
             if (timeoutId) clearTimeout(timeoutId);
-            console.warn('[App] AI refinement failed:', error);
-            console.log('[App] AI refinement error details:', error instanceof Error ? error.stack : String(error));
+            console.warn('[App] Backend AI refinement failed:', error);
+            console.log(
+              '[App] AI refinement error details:',
+              error instanceof Error ? error.stack : String(error),
+            );
             const errorMessage =
               error instanceof Error ? error.message : String(error);
             // Always update AI status to 'error' so loading indicator stops
             actions.setAIStatus('error');
             actions.setAIErrorMessage(errorMessage);
-            // Only update result if scanRevision matches (optional: could restore previous result here)
-            // if (actions.getScanRevision() === scanRevision) {
-            //   actions.setAIStatus('fallback');
-            // }
           });
       } catch (error) {
         console.error('[Scan Error] refineResult (sync):', error);
-        console.log('[Scan Error] refineResult sync error stack:', error instanceof Error ? error.stack : String(error));
+        console.log(
+          '[Scan Error] refineResult sync error stack:',
+          error instanceof Error ? error.stack : String(error),
+        );
         actions.setAIStatus('fallback');
       }
     },
@@ -378,7 +441,7 @@ export function useScanController() {
   const finish = useCallback(() => {
     try {
       console.log('[Scan] finish() called');
-      isFinishingRef.current = true;
+      isFinishingSV.setBlocking(true);
       clearScanStartTimeout();
       scanningSV.setBlocking(false);
 
@@ -446,14 +509,21 @@ export function useScanController() {
       // - 추가 스캔이고 cameFromList가 아닌 경우: 새로운 analysisId 생성 (새로운 분석으로 저장)
       let newAnalysisId = currentAnalysisId;
       if (!currentResult) {
-        newAnalysisId = `${Date.now()}-${Math.random().toString(36).substring(2, 9)}`;
+        newAnalysisId = `${Date.now()}-${Math.random()
+          .toString(36)
+          .substring(2, 9)}`;
       } else if (cameFromList && currentAnalysisId) {
         // cameFromList인 경우 기존 analysisId 유지 (startSession에서 이미 보존됨)
         newAnalysisId = currentAnalysisId;
       } else {
         // 추가 스캔이지만 리스트에서 온 게 아닌 경우 (새로운 제품 스캔 중 추가 스캔)
-        newAnalysisId = `${Date.now()}-${Math.random().toString(36).substring(2, 9)}`;
-        console.log('[Scan] Created new analysisId for additional scan:', newAnalysisId);
+        newAnalysisId = `${Date.now()}-${Math.random()
+          .toString(36)
+          .substring(2, 9)}`;
+        console.log(
+          '[Scan] Created new analysisId for additional scan:',
+          newAnalysisId,
+        );
       }
 
       // Single atomic update: result + isScanning=false + aiStatus=refining
@@ -468,17 +538,22 @@ export function useScanController() {
 
       // Auto-update saved analysis if this is an additional scan on a saved item
       if (cameFromList && currentAnalysisId) {
-        console.log('[Scan] Auto-updating saved analysis after merge:', currentAnalysisId);
-        historyStore.updateSavedAnalysis(currentAnalysisId, {
-          productName: currentProductName,
-          result: displayResult,
-        }).then(updated => {
-          if (updated) {
-            console.log('[Scan] Saved analysis auto-updated successfully');
-          } else {
-            console.warn('[Scan] Auto-update failed');
-          }
-        });
+        console.log(
+          '[Scan] Auto-updating saved analysis after merge:',
+          currentAnalysisId,
+        );
+        historyStore
+          .updateSavedAnalysis(currentAnalysisId, {
+            productName: currentProductName,
+            result: displayResult,
+          })
+          .then(updated => {
+            if (updated) {
+              console.log('[Scan] Saved analysis auto-updated successfully');
+            } else {
+              console.warn('[Scan] Auto-update failed');
+            }
+          });
       }
 
       // NOTE: Product name modal is now shown in AnalysisResultView when AI analysis completes
@@ -553,7 +628,7 @@ export function useScanController() {
       // Add a small delay to let the native camera session settle after
       // the previous session's teardown, preventing AVCaptureSession crashes.
       clearScanStartTimeout();
-      isFinishingRef.current = false;
+      isFinishingSV.setBlocking(false);
       scanStartTimeoutRef.current = setTimeout(() => {
         scanStartTimeoutRef.current = null;
         if (!useAppStore.getState().isScanning) return;
@@ -566,7 +641,7 @@ export function useScanController() {
 
   const handlePressReset = useCallback(() => {
     clearScanStartTimeout();
-    isFinishingRef.current = false;
+    isFinishingSV.setBlocking(false);
     scanningSV.setBlocking(false);
     actions.resetScan();
   }, [actions, clearScanStartTimeout, scanningSV]);
@@ -578,7 +653,7 @@ export function useScanController() {
       scanStartTimeoutRef.current = setTimeout(() => {
         scanStartTimeoutRef.current = null;
         if (!useAppStore.getState().isScanning) return;
-        isFinishingRef.current = false;
+        isFinishingSV.setBlocking(false);
         scanningSV.setBlocking(true);
       }, 300);
     } catch (error) {
@@ -591,7 +666,7 @@ export function useScanController() {
   const startScanning = useCallback(() => {
     try {
       clearScanStartTimeout();
-      isFinishingRef.current = false;
+      isFinishingSV.setBlocking(false);
       scanStartTimeoutRef.current = setTimeout(() => {
         scanStartTimeoutRef.current = null;
         if (!useAppStore.getState().isScanning) return;

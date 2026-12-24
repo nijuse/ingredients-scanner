@@ -68,9 +68,11 @@ function getSafetyIcon(
   return icons[category];
 }
 
+import type { IngredientSafetyCategory } from '@/utils/labelParser';
+
 type CategorizedIngredient = {
   name: string;
-  category: 'safe' | 'moderate' | 'avoid';
+  category: IngredientSafetyCategory;
   reason?: string;
 };
 
@@ -369,6 +371,7 @@ export default function AnalysisResultView({
     ...(result.safetyClassification?.safe ?? []),
     ...(result.safetyClassification?.moderate ?? []),
     ...(result.safetyClassification?.avoid ?? []),
+    ...(result.safetyClassification?.allergen ?? []),
   ];
 
   const ingredientsToShow =

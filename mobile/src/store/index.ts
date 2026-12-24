@@ -153,6 +153,7 @@ import { parseLabel, refineWithAI } from '@/utils/labelParser';
 import { extractIngredientSection } from '@/utils/ingredientSection';
 import { isAIEnabled } from '@/config/ai';
 import { historyStore } from './historyStore';
+import { scanImage, ScanResult } from '@/services/api/scan.service';
 
 // We'll create a facade store that reads from individual stores
 // For now, let's create a proper combined store that maintains the exact same behavior
@@ -510,7 +511,7 @@ export const useAppStore = create<AppState>()((set, get) => ({
     get().resetScan();
   },
 
-  // 이미지 업로드 처리
+  // 이미지 업로드 처리 - 백엔드 API로 이미지 전송하여 분석
   processUploadedImage: async (imageUri: string) => {
     const {
       setIsProcessingImage,
@@ -519,7 +520,6 @@ export const useAppStore = create<AppState>()((set, get) => ({
       setIsScanning,
       setProgress,
       setResult,
-      getScanRevision,
       setAnalysisId,
     } = get();
 
@@ -528,55 +528,25 @@ export const useAppStore = create<AppState>()((set, get) => ({
       setIsScanning(true);
       setProgress(1);
 
-      console.log('[Image Upload] Starting OCR for:', imageUri);
+      console.log('[Image Upload] Sending image to backend for analysis:', imageUri);
 
-      // createTextRecognitionPlugin을 사용하여 한국어 OCR 설정
-      const { recognizer } = createTextRecognitionPlugin({
-        language: 'korean',
-      });
+      // 백엔드 API 호출 (OCR + AI 분석 모두 백엔드에서 수행)
+      const backendResult: ScanResult = await scanImage(imageUri);
 
-      // Recognizer를 한국어로 설정
-      recognizer.configure({
-        language: 'korean',
-        scanRegion: undefined,
-        frameSkipThreshold: 10,
-        useLightweightMode: false,
-      });
+      console.log('[Image Upload] Backend analysis result:', backendResult);
 
-      // URI 정규화 (PhotoRecognizer와 동일하게 처리 - iOS는 file:// 제거, Android는 file:// 보장)
-      let processUri = imageUri;
-      if (Platform.OS === 'ios') {
-        processUri = imageUri.replace('file://', '');
-      } else {
-        const hasScheme = /^[a-zA-Z][a-zA-Z0-9+.-]*:\/\//.test(processUri);
-        if (!hasScheme) {
-          processUri = `file://${processUri}`;
-        }
-      }
-
-      // 정적 이미지 OCR 수행
-      const ocrResult = await recognizer.recognizePhoto(processUri, 'portrait');
-
-      const recognizedText = ocrResult.resultText;
-      console.log('[Image Upload] OCR Result:', recognizedText);
-
-      if (!recognizedText || recognizedText.trim().length === 0) {
-        throw new Error(
-          '이미지에서 텍스트를 인식할 수 없습니다. 더 선명한 사진을 올려주세요.',
-        );
-      }
-
-      // OCR 결과 파싱 (기존 라벨 파서 재사용)
-      const parsed = parseLabel(recognizedText);
-
-      if (parsed.ingredients.length < 2) {
-        throw new Error(
-          '원재료 정보를 충분히 인식하지 못했습니다. 원재료 부분이 잘 보이도록 다시 촬영해 주세요.',
-        );
-      }
+      // 백엔드 결과를 ParsedLabel 형식으로 변환
+      const parsedLabel: ParsedLabel = {
+        ingredients: backendResult.ingredients,
+        uncertain: [], // 백엔드에서 이미 정제된 결과이므로 uncertain 없음
+        allergens: [], // TODO: 백엔드에서 알레르기 정보도 반환하도록 확장 가능
+        score: backendResult.ingredients.length,
+        safetyClassification: backendResult.safetyClassification,
+        productSafetyClassification: backendResult.productSafetyClassification,
+      };
 
       // 결과 저장
-      setResult(parsed);
+      setResult(parsedLabel);
 
       // 분석 세션 ID 생성 (타임스탬프 + 랜덤 문자열)
       const analysisId = `${Date.now()}-${Math.random()
@@ -584,63 +554,9 @@ export const useAppStore = create<AppState>()((set, get) => ({
         .substring(2, 9)}`;
       setAnalysisId(analysisId);
 
-      // AI 정제 실행 (일반 스캔과 동일한 플로우)
-      const scanRevision = getScanRevision();
-
-      if (isAIEnabled()) {
-        // AI 정제 시작
-        setAIStatus('refining');
-        setAIErrorMessage('');
-
-        // OCR 텍스트에서 원재료 섹션 추출 (AI 컨텍스트용)
-        const ingredientSection =
-          extractIngredientSection(recognizedText) ??
-          parsed.ingredients.join(', ');
-        const combinedOcrText = `원재료명 및 함량\n${ingredientSection}\n알레르기`;
-
-        try {
-          const refined = await refineWithAI(
-            combinedOcrText,
-            parsed,
-            scanRevision,
-          );
-
-          // AI 정제가 실제로 의미 있는 결과를 냈는지 확인
-          // - safetyClassification 또는 productSafetyClassification이 추가되었으면 성공
-          // - ingredients가 비어있으면 실패
-          const hasSafetyClassification =
-            refined.safetyClassification &&
-            (refined.safetyClassification.safe.length > 0 ||
-              refined.safetyClassification.moderate.length > 0 ||
-              refined.safetyClassification.avoid.length > 0);
-          const hasProductSafetyClassification =
-            !!refined.productSafetyClassification;
-          const hasValidIngredients = refined.ingredients.length > 0;
-
-          if (hasSafetyClassification || hasProductSafetyClassification) {
-            // AI가 안전도 분류를 추가한 경우: 정제된 결과 사용
-            setResult(refined);
-            setAIStatus('complete');
-          } else if (hasValidIngredients) {
-            // 안전도 분류는 없지만 유효한 재료가 있는 경우: 재료만 업데이트하고 fallback
-            setResult(refined);
-            setAIStatus('fallback');
-          } else {
-            // AI가 빈 결과를 반환한 경우: 원본 유지하고 fallback
-            setAIStatus('fallback');
-          }
-          setAIErrorMessage('');
-        } catch (aiError) {
-          console.warn('[Image Upload] AI refinement failed:', aiError);
-          const errorMessage =
-            aiError instanceof Error ? aiError.message : String(aiError);
-          setAIStatus('error');
-          setAIErrorMessage(errorMessage);
-        }
-      } else {
-        // AI 비활성화 시 fallback
-        setAIStatus('fallback');
-      }
+      // AI 정제 완료 상태로 설정 (백엔드에서 이미 완료됨)
+      setAIStatus('complete');
+      setAIErrorMessage('');
 
       // Navigation은 react-navigation이 처리하므로 상태만 설정
       // ResultScreen으로 이동은 ScannerView에서 navigation.navigate('Result')로 처리

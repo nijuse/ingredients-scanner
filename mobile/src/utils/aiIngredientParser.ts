@@ -587,7 +587,7 @@ export async function refineIngredients(
 
 export interface ClassifiedIngredient {
   name: string;
-  category: 'safe' | 'moderate' | 'avoid';
+  category: 'safe' | 'moderate' | 'avoid' | 'allergen';
   reason?: string;
 }
 
@@ -690,7 +690,7 @@ function parseClassificationResponse(response: string): { productClassification:
               if (typeof obj.name === 'string' && typeof obj.category === 'string') {
                 return {
                   name: obj.name.trim(),
-                  category: obj.category as 'safe' | 'moderate' | 'avoid',
+                  category: obj.category as 'safe' | 'moderate' | 'avoid' | 'allergen',
                   reason: typeof obj.reason === 'string' ? obj.reason.trim() : undefined,
                 };
               }
@@ -923,6 +923,9 @@ export async function refineParsedLabel(
       .map(c => ({ name: c.name, category: c.category, reason: c.reason })),
     avoid: classificationResult.ingredientClassifications
       .filter(c => c.category === 'avoid')
+      .map(c => ({ name: c.name, category: c.category, reason: c.reason })),
+    allergen: classificationResult.ingredientClassifications
+      .filter(c => c.category === 'allergen')
       .map(c => ({ name: c.name, category: c.category, reason: c.reason })),
   };
 
@@ -1241,7 +1244,7 @@ function filterNonIngredients(ingredients: string[]): string[] {
     /제조원|판매원|유통전문|유통\s*전문|업체|법인|상호|주식회사|\(주\)/,
 
     // Packaging/container/label info
-    /포장재질|HDPE|용기|라벨|동봉된|스프|소스/,
+    /포장재질|HDPE|용기|라벨|동봉된/,
 
     // Lot/serial/barcode numbers
     /^(제조|로트|LOT|바코드|일련)?\s*\d{4,}$/,

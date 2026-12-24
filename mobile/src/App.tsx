@@ -5,6 +5,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import AppNavigator from '@/navigation/AppNavigator';
 import { useAppStore } from '@/store/index';
 import { usePermissions } from '@/hooks/usePermissions';
+import { healthService } from './services/api/health.service';
 
 function App() {
   return (
@@ -22,6 +23,20 @@ function AppContent() {
 
   // Initialize permissions when app starts (after splash)
   const { initializePermissions } = usePermissions();
+
+  useEffect(() => {
+    const checkServer = async () => {
+      try {
+        const result = await healthService.check();
+
+        console.log('서버 연결 성공:', result);
+      } catch (error) {
+        console.error('서버 연결 실패:', error);
+      }
+    };
+
+    checkServer();
+  }, []);
 
   useEffect(() => {
     const timeout = setTimeout(() => setShowSplash(false), 1000);
