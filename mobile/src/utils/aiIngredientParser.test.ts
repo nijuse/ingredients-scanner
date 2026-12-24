@@ -37,7 +37,7 @@ describe('Gemini ingredient refinement', () => {
 
     setAIConfig({
       provider: 'gemini',
-      model: 'gemini-2.5-flash',
+      model: 'gemini-3.8-flash',
       geminiApiKey: 'test-gemini-api-key',
       enabled: true,
       maxRetries: 0,
@@ -52,7 +52,7 @@ describe('Gemini ingredient refinement', () => {
     expect(result.error).toBeUndefined();
     expect(mockGenerateContent).toHaveBeenCalledTimes(1);
     expect(mockGenerateContent).toHaveBeenCalledWith(expect.objectContaining({
-      model: 'gemini-2.5-flash',
+      model: 'gemini-3.8-flash',
       contents: expect.any(String),
       config: expect.objectContaining({
         systemInstruction: expect.any(String),
@@ -69,7 +69,7 @@ describe('Gemini ingredient refinement', () => {
 
     setAIConfig({
       provider: 'gemini',
-      model: 'gemini-2.5-flash',
+      model: 'gemini-3.8-flash',
       geminiApiKey: 'test-gemini-api-key',
       enabled: true,
       maxRetries: 0,
@@ -98,7 +98,7 @@ describe('Gemini ingredient refinement', () => {
 
     setAIConfig({
       provider: 'gemini',
-      model: 'gemini-2.5-flash',
+      model: 'gemini-3.8-flash',
       geminiApiKey: 'test-gemini-api-key',
       enabled: true,
       maxRetries: 0,
@@ -118,7 +118,7 @@ describe('Gemini ingredient refinement', () => {
 
     setAIConfig({
       provider: 'gemini',
-      model: 'gemini-2.5-flash',
+      model: 'gemini-3.8-flash',
       geminiApiKey: 'test-gemini-api-key',
       enabled: true,
       maxRetries: 0,
@@ -136,7 +136,7 @@ describe('Gemini ingredient refinement', () => {
   it('returns fallback when AI is disabled', async () => {
     setAIConfig({
       provider: 'gemini',
-      model: 'gemini-2.5-flash',
+      model: 'gemini-3.8-flash',
       geminiApiKey: '',
       enabled: false,
       maxRetries: 0,
@@ -159,7 +159,7 @@ describe('Gemini ingredient refinement', () => {
 
     setAIConfig({
       provider: 'gemini',
-      model: 'gemini-2.5-flash',
+      model: 'gemini-3.8-flash',
       geminiApiKey: 'test-gemini-api-key',
       enabled: true,
       maxRetries: 0,
@@ -181,7 +181,7 @@ describe('Gemini ingredient refinement', () => {
 
     setAIConfig({
       provider: 'gemini',
-      model: 'gemini-2.5-flash',
+      model: 'gemini-3.8-flash',
       geminiApiKey: 'test-gemini-api-key',
       enabled: true,
       maxRetries: 0,
@@ -203,7 +203,7 @@ describe('Gemini ingredient refinement', () => {
 
     setAIConfig({
       provider: 'gemini',
-      model: 'gemini-2.5-flash',
+      model: 'gemini-3.8-flash',
       geminiApiKey: 'test-gemini-api-key',
       enabled: true,
       maxRetries: 0,
@@ -225,7 +225,7 @@ describe('Gemini ingredient refinement', () => {
 
     setAIConfig({
       provider: 'gemini',
-      model: 'gemini-2.5-flash',
+      model: 'gemini-3.8-flash',
       geminiApiKey: 'test-gemini-api-key',
       enabled: true,
       maxRetries: 0,
@@ -247,7 +247,7 @@ describe('Gemini ingredient refinement', () => {
 
     setAIConfig({
       provider: 'gemini',
-      model: 'gemini-2.5-flash',
+      model: 'gemini-3.8-flash',
       geminiApiKey: 'test-gemini-api-key',
       enabled: true,
       maxRetries: 0,
@@ -269,7 +269,7 @@ describe('Gemini ingredient refinement', () => {
 
     setAIConfig({
       provider: 'gemini',
-      model: 'gemini-2.5-flash',
+      model: 'gemini-3.8-flash',
       geminiApiKey: 'test-gemini-api-key',
       enabled: true,
       maxRetries: 0,
@@ -295,7 +295,7 @@ describe('Gemini ingredient refinement', () => {
 
     setAIConfig({
       provider: 'gemini',
-      model: 'gemini-2.5-flash',
+      model: 'gemini-3.8-flash',
       geminiApiKey: 'test-gemini-api-key',
       enabled: true,
       maxRetries: 0,
@@ -318,7 +318,7 @@ describe('Gemini ingredient refinement', () => {
 
     setAIConfig({
       provider: 'gemini',
-      model: 'gemini-2.5-flash',
+      model: 'gemini-3.8-flash',
       geminiApiKey: 'test-gemini-api-key',
       enabled: true,
       maxRetries: 0,
@@ -357,7 +357,7 @@ describe('Gemini ingredient refinement', () => {
 
     setAIConfig({
       provider: 'gemini',
-      model: 'gemini-2.5-flash',
+      model: 'gemini-3.8-flash',
       geminiApiKey: 'test-gemini-api-key',
       enabled: true,
       maxRetries: 0,
@@ -388,7 +388,7 @@ describe('Gemini ingredient refinement', () => {
 
     setAIConfig({
       provider: 'gemini',
-      model: 'gemini-2.5-flash',
+      model: 'gemini-3.8-flash',
       geminiApiKey: 'test-gemini-api-key',
       enabled: true,
       maxRetries: 0,
