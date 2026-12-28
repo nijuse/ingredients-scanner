@@ -1,7 +1,11 @@
 import { extractIngredientSection } from '@/utils/ingredientSection';
 
 /** 원재료 안전도 분류 타입 (allergen 포함) */
-export type IngredientSafetyCategory = 'safe' | 'moderate' | 'avoid' | 'allergen';
+export type IngredientSafetyCategory =
+  | 'safe'
+  | 'moderate'
+  | 'avoid'
+  | 'allergen';
 
 /** 제품 안전도 분류 타입 (allergen 제외 - 제품 전체는 알레르기 카테고리가 될 수 없음) */
 export type ProductSafetyCategory = 'safe' | 'moderate' | 'avoid';
@@ -363,53 +367,4 @@ export function mergeAdditionalReadings(
     safetyClassification: existing.safetyClassification,
     productSafetyClassification: existing.productSafetyClassification,
   };
-}
-
-// AI Refinement Integration
-// Import dynamically to avoid circular dependencies
-let refineParsedLabelFn:
-  | typeof import('@/utils/aiIngredientParser').refineParsedLabel
-  | null = null;
-
-async function getRefineFn() {
-  if (!refineParsedLabelFn) {
-    const mod = await import('@/utils/aiIngredientParser');
-    refineParsedLabelFn = mod.refineParsedLabel;
-  }
-  return refineParsedLabelFn;
-}
-
-/**
- * Refine a ParsedLabel using AI (async)
- * Keeps name and allergens from rule-based parser, only refines ingredients
- * Falls back to original parsed result if AI fails or is disabled
- */
-export async function refineWithAI(
-  rawText: string,
-  parsed: ParsedLabel,
-  scanRevision?: number,
-  options?: { bypassCache?: boolean },
-): Promise<ParsedLabel> {
-  try {
-    const refineFn = await getRefineFn();
-    return await refineFn(rawText, parsed, scanRevision, options);
-  } catch (error) {
-    console.warn(
-      '[labelParser] AI refinement failed, using rule-based result:',
-      error,
-    );
-    return parsed;
-  }
-}
-
-/**
- * Synchronous version - returns original parsed result immediately
- * Use this when you need synchronous behavior (AI runs in background)
- */
-export function refineWithAISync(
-  _rawText: string,
-  parsed: ParsedLabel,
-  _scanRevision?: number,
-): ParsedLabel {
-  return parsed;
 }

@@ -281,28 +281,28 @@ export class ScanService {
 
         for (const ingredient of product.ingredients) {
           const normalized = this.normalizeIngredientName(ingredient);
+          const matched = classificationMap.get(normalized);
 
-          let matched = classificationMap.get(normalized);
-
-          // 기존 모바일 로직과 동일하게 부분 일치 검사
           if (!matched) {
-            for (const [key, classification] of classificationMap) {
-              if (key.includes(normalized) || normalized.includes(key)) {
-                matched = classification;
-                break;
-              }
-            }
+            // AI가 분류하지 못한 원재료는 보수적으로 Moderate 처리
+            moderate++;
+            continue;
           }
 
-          if (!matched) {
-            moderate++;
-          } else if (matched.category === 'safe') {
-            safe++;
-          } else if (matched.category === 'avoid') {
-            avoid++;
-          } else {
-            // moderate와 allergen은 기존 비교 로직처럼 moderate에 포함
-            moderate++;
+          switch (matched.category) {
+            case 'safe':
+              safe++;
+              break;
+
+            case 'avoid':
+              avoid++;
+              break;
+
+            case 'moderate':
+            case 'allergen':
+              // 기존 제품 비교 점수 정책 유지
+              moderate++;
+              break;
           }
         }
 

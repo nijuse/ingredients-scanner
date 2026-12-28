@@ -1,53 +1,56 @@
 // Polyfills for React Native - must be imported first, before any other imports
-// This provides Web APIs that the `ai` package (v7) depends on
 
-// structuredClone polyfill (required by AI SDK v7 for deep cloning)
-if (typeof global.structuredClone !== 'function') {
+// React Native global object
+const rnGlobal = globalThis as any;
+
+// structuredClone polyfill
+if (typeof rnGlobal.structuredClone !== 'function') {
   const { structuredClone } = require('@ungap/structured-clone');
-  global.structuredClone = structuredClone;
+  rnGlobal.structuredClone = structuredClone;
 }
 
-// TextDecoder / TextEncoder polyfill using fast-text-encoding
-if (typeof global.TextDecoder === 'undefined') {
+// TextDecoder / TextEncoder polyfill
+if (typeof rnGlobal.TextDecoder === 'undefined') {
   const { TextDecoder, TextEncoder } = require('fast-text-encoding');
-  global.TextDecoder = TextDecoder;
-  global.TextEncoder = TextEncoder;
+  rnGlobal.TextDecoder = TextDecoder;
+  rnGlobal.TextEncoder = TextEncoder;
 }
 
-// fetch polyfill (react-native has fetch globally, but ensure it's available)
-if (typeof global.fetch === 'undefined') {
-  // @ts-ignore - fetch is a global in RN
-  global.fetch = fetch;
+// fetch polyfill
+if (typeof rnGlobal.fetch === 'undefined') {
+  rnGlobal.fetch = fetch;
 }
 
 // AbortController / AbortSignal polyfill
-if (typeof global.AbortController === 'undefined') {
-  // @ts-ignore - AbortController is a global in RN 0.70+
-  global.AbortController = AbortController;
-}
-if (typeof global.AbortSignal === 'undefined') {
-  // @ts-ignore - AbortSignal is a global in RN 0.70+
-  global.AbortSignal = AbortSignal;
+if (typeof rnGlobal.AbortController === 'undefined') {
+  rnGlobal.AbortController = AbortController;
 }
 
-// ReadableStream / WritableStream / TransformStream polyfill using web-streams-polyfill
-if (typeof global.ReadableStream === 'undefined') {
-  const { ReadableStream, WritableStream, TransformStream } = require('web-streams-polyfill');
-  global.ReadableStream = ReadableStream;
-  global.WritableStream = WritableStream;
-  global.TransformStream = TransformStream;
+if (typeof rnGlobal.AbortSignal === 'undefined') {
+  rnGlobal.AbortSignal = AbortSignal;
 }
 
-// Blob polyfill (needed for file uploads)
-if (typeof global.Blob === 'undefined') {
-  // @ts-ignore - Blob is a global in RN 0.70+
-  global.Blob = Blob;
+// ReadableStream / WritableStream / TransformStream polyfill
+if (typeof rnGlobal.ReadableStream === 'undefined') {
+  const {
+    ReadableStream,
+    WritableStream,
+    TransformStream,
+  } = require('web-streams-polyfill');
+
+  rnGlobal.ReadableStream = ReadableStream;
+  rnGlobal.WritableStream = WritableStream;
+  rnGlobal.TransformStream = TransformStream;
+}
+
+// Blob polyfill
+if (typeof rnGlobal.Blob === 'undefined') {
+  rnGlobal.Blob = Blob;
 }
 
 // FormData polyfill
-if (typeof global.FormData === 'undefined') {
-  // @ts-ignore - FormData is a global in RN 0.70+
-  global.FormData = FormData;
+if (typeof rnGlobal.FormData === 'undefined') {
+  rnGlobal.FormData = FormData;
 }
 
 console.log('[Polyfills] Web API polyfills loaded for React Native');

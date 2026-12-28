@@ -80,7 +80,6 @@ interface AppState {
   setReviewedUncertain: (
     items: string[] | ((prev: string[]) => string[]),
   ) => void;
-  clearAICache: () => Promise<void>;
   // Camera setters
   setCameraHasPermission: (hasPermission: boolean) => void;
   setCameraDevice: (device: CameraDevice | undefined) => void;
@@ -142,16 +141,11 @@ interface AppState {
 
 // Create a combined store that syncs all individual stores
 // We use a single store for backward compatibility but it delegates to individual stores internally
-import { clearAICache } from '@/utils/aiIngredientParser';
-import { Platform, Alert } from 'react-native';
+import { Alert } from 'react-native';
 import type {
   CameraDevice,
   CameraFrameOutput,
 } from 'react-native-vision-camera';
-import { createTextRecognitionPlugin } from 'react-native-vision-camera-ocr-plus/src/scanText';
-import { parseLabel, refineWithAI } from '@/utils/labelParser';
-import { extractIngredientSection } from '@/utils/ingredientSection';
-import { isAIEnabled } from '@/config/ai';
 import { historyStore } from './historyStore';
 import { scanImage, ScanResult } from '@/services/api/scan.service';
 
@@ -197,7 +191,9 @@ export const useAppStore = create<AppState>()((set, get) => ({
   setIsScanning: scanning => set({ isScanning: scanning }),
   setProgress: progress => set({ progress }),
   // Atomic multi-field update (for race condition prevention)
-  setState: (partial: Partial<AppState> | ((state: AppState) => Partial<AppState>)) => set(partial),
+  setState: (
+    partial: Partial<AppState> | ((state: AppState) => Partial<AppState>),
+  ) => set(partial),
   setResult: result =>
     set(state => {
       const nextResult =
@@ -214,10 +210,10 @@ export const useAppStore = create<AppState>()((set, get) => ({
   setProductName: (name: string) => set({ productName: name }),
   setAnalysisId: (id: string) => set({ analysisId: id }),
   setReviewedUncertain: items =>
-      set(state => ({
-        reviewedUncertain:
-          typeof items === 'function' ? items(state.reviewedUncertain) : items,
-      })),
+    set(state => ({
+      reviewedUncertain:
+        typeof items === 'function' ? items(state.reviewedUncertain) : items,
+    })),
   setShowConfirmModal: (show: boolean) => set({ showConfirmModal: show }),
   setIsProcessingImage: (processing: boolean) =>
     set({ isProcessingImage: processing }),
@@ -232,10 +228,6 @@ export const useAppStore = create<AppState>()((set, get) => ({
     set({ cameraDevice: device }),
   setCameraFrameOutput: (frameOutput: CameraFrameOutput | null) =>
     set({ cameraFrameOutput: frameOutput }),
-  clearAICache: async () => {
-    await clearAICache();
-    console.log('[Store] AI cache cleared');
-  },
 
   // Session management
   startSession: () => {
@@ -528,7 +520,10 @@ export const useAppStore = create<AppState>()((set, get) => ({
       setIsScanning(true);
       setProgress(1);
 
-      console.log('[Image Upload] Sending image to backend for analysis:', imageUri);
+      console.log(
+        '[Image Upload] Sending image to backend for analysis:',
+        imageUri,
+      );
 
       // 백엔드 API 호출 (OCR + AI 분석 모두 백엔드에서 수행)
       const backendResult: ScanResult = await scanImage(imageUri);
@@ -654,7 +649,6 @@ export const useAppActions = () =>
       setReviewedUncertain: state.setReviewedUncertain,
       setCameFromList: state.setCameFromList,
       setAdditionalScanOriginFallback: state.setAdditionalScanOriginFallback,
-      clearAICache: state.clearAICache,
       loadAnalysisItem: state.loadAnalysisItem,
       // Atomic multi-field update
       setState: state.setState,

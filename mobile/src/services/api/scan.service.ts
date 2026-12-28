@@ -71,14 +71,22 @@ export interface CompareResponse {
  * Backend performs OCR + AI analysis and returns refined result
  */
 export async function scanImage(imageUri: string): Promise<ScanResult> {
-  const formData = new FormData();
+  type ReactNativeFile = {
+    uri: string;
+    name: string;
+    type: string;
+  };
 
-  // Create file object from URI
+  type ReactNativeFormData = FormData & {
+    append(name: string, value: ReactNativeFile): void;
+  };
+
+  const formData = new FormData() as ReactNativeFormData;
+
   const filename = imageUri.split('/').pop() || 'image.jpg';
   const mimeType = filename.endsWith('.png') ? 'image/png' : 'image/jpeg';
 
-  // For React Native, we need to create a file-like object
-  const file: any = {
+  const file: ReactNativeFile = {
     uri: imageUri,
     name: filename,
     type: mimeType,

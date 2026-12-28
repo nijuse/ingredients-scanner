@@ -76,6 +76,7 @@ export function AICompareModal({
   } | null>(null);
   const [aiLoading, setAiLoading] = useState(false);
   const [aiError, setAiError] = useState<string | null>(null);
+  const [retryKey, setRetryKey] = useState(0);
 
   // Prepare compare data AND run AI comparison when items change
   useEffect(() => {
@@ -143,7 +144,7 @@ export function AICompareModal({
     return () => {
       isMounted = false;
     };
-  }, [visible, items]);
+  }, [visible, items, retryKey]);
 
   // Memoize content to prevent unnecessary re-renders
   const content = useMemo(() => {
@@ -195,6 +196,7 @@ export function AICompareModal({
               onPress={() => {
                 // Re-run by toggling a key or using a ref - for now just close and reopen
                 setAiError(null);
+                setRetryKey(prev => prev + 1);
               }}
               style={styles.aiButton}
               android_ripple={{ color: 'transparent' }}

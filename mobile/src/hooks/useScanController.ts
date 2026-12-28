@@ -10,7 +10,6 @@ import { useTextRecognition } from 'react-native-vision-camera-ocr-plus';
 import { createSynchronizable, scheduleOnRN } from 'react-native-worklets';
 import { useShallow } from 'zustand/react/shallow';
 
-import { isAIEnabled, getAIConfig } from '@/config/ai';
 import { MAX_SAMPLES, MIN_DISTINCT, MIN_SAMPLES } from '@/constants';
 import { useAppActions, useAppStore } from '@/store/index';
 import { historyStore } from '@/store/historyStore';
@@ -193,11 +192,6 @@ export function useScanController() {
       scanRevision: number,
     ) => {
       try {
-        if (!isAIEnabled()) {
-          actions.setAIStatus('fallback');
-          return;
-        }
-
         // === AI 검토 전 콘솔 출력 ===
         console.log('=== [AI 검토 전] ===');
         console.log('입력 OCR 텍스트 (앞 500자):', rawText.substring(0, 500));
@@ -217,10 +211,6 @@ export function useScanController() {
             : null,
         );
         console.log('scanRevision:', scanRevision);
-
-        // Bypass cache on first scan or when there are many uncertain items
-        const uncertainCount = (merged.uncertain ?? []).length;
-        const shouldBypassCache = scanRevision === 1 || uncertainCount > 10;
 
         actions.setAIStatus('refining');
         actions.setAIErrorMessage('');
