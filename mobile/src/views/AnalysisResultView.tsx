@@ -212,15 +212,18 @@ export default function AnalysisResultView({
     navigation.setOptions({ headerRight });
   }, [navigation, result, headerRight]);
 
-  // 원재료 추가 스캔 핸들러 - 기존 결과 유지하며 새 판독 세션 시작 후 홈 탭(Scanner 화면)으로 이동
+  // 원재료 추가 스캔 핸들러 - 기존 결과 유지하며 새 판독 세션 시작 후 Scanner 화면으로 이동
   const handleRescan = () => {
     onPressMain(); // startSession() 호출: result, productName 유지하며 새 스캔 세션 시작
     // 현재 탭의 fallbackScreen을 저장해두었다가 스캔 완료 후 해당 탭의 Result로 돌아가도록 함
-    if (originFallbackScreen) {
+    // 다른 탭(저장목록/최근분석)의 Result에서 온 경우: Home 탭의 root(Scanner)로 이동
+    // Home 스택 내부(Scanner → Result)에서 온 경우: 기존 Scanner로 pop (인스턴스 재사용)
+    if (originFallbackScreen && originFallbackScreen !== 'Scanner') {
       setAdditionalScanOriginFallback(originFallbackScreen);
+      navigation.navigate('Home');
+    } else {
+      navigation.goBack();
     }
-    // 탭 네비게이터의 Home 탭으로 이동하며 Scanner 스크린 지정
-    navigation.navigate('Home', { screen: 'Scanner' });
   };
 
   // 이미지 업로드 등으로 aiStatus가 'idle'인 상태로 결과 화면에 진입한 경우

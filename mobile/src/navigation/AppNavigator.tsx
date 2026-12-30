@@ -15,6 +15,7 @@ import RecentHistoryView from '@/views/RecentHistoryView';
 import { useAppStore } from '@/store';
 import { StyleSheet } from 'react-native';
 import { TAB_ROOT_SCREEN, type FallbackScreen, type TabName } from '@/constants';
+import { FrameOutputProvider } from '@/components/FrameOutputProvider';
 
 // Using require for image to avoid TypeScript module resolution issues
 const logoImage = require('@/assets/icon/ingredientsScanner_icon.png');
@@ -443,7 +444,8 @@ const TAB_SCREENS: readonly {
 export default function AppNavigator() {
   return (
     <GestureHandlerRootView style={navStyles.gestureHandlerRoot}>
-      <NavigationContainer>
+      <FrameOutputProvider>
+        <NavigationContainer>
         {/* eslint-disable react/no-unstable-nested-components -- Dynamic Tab.Screen generation is expected for React Navigation */}
         <Tab.Navigator
           screenOptions={({ route }) => ({
@@ -486,6 +488,7 @@ export default function AppNavigator() {
           ))}
         </Tab.Navigator>
       </NavigationContainer>
+      </FrameOutputProvider>
     </GestureHandlerRootView>
   );
 }

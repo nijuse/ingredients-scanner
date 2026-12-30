@@ -509,16 +509,12 @@ export const useAppStore = create<AppState>()((set, get) => ({
       setIsProcessingImage,
       setAIStatus,
       setAIErrorMessage,
-      setIsScanning,
-      setProgress,
       setResult,
       setAnalysisId,
     } = get();
 
     try {
       setIsProcessingImage(true);
-      setIsScanning(true);
-      setProgress(1);
 
       console.log(
         '[Image Upload] Sending image to backend for analysis:',
@@ -571,7 +567,6 @@ export const useAppStore = create<AppState>()((set, get) => ({
       // Navigation은 react-navigation이 처리
     } finally {
       setIsProcessingImage(false);
-      setIsScanning(false);
     }
   },
 
@@ -655,7 +650,6 @@ export const useAppActions = () =>
       // Camera setters
       setCameraHasPermission: state.setCameraHasPermission,
       setCameraDevice: state.setCameraDevice,
-      setCameraFrameOutput: state.setCameraFrameOutput,
       // Image upload
       setIsProcessingImage: state.setIsProcessingImage,
       processUploadedImage: state.processUploadedImage,

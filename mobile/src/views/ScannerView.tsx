@@ -20,27 +20,51 @@ import { useScanController } from '@/hooks/useScanController';
 import { FALLBACK_SCREEN_TO_TAB } from '@/constants';
 
 export default function ScannerView() {
+  // [FIX] 에러 복구용 리마운트 제거 - Camera는 isActive로만 제어
+  const handleCameraError = React.useCallback((error: Error) => {
+    console.error('[Camera] Error:', error);
+    // 에러 발생 시 단순히 로깅만 하고 리마운트하지 않음
+    // frameOutput은 전역 싱글톤으로 유지됨
+  }, []);
+
+  return <ScannerContent onCameraError={handleCameraError} />;
+}
+
+// ScannerContent 인스턴스 식별용 (중복 마운트 진단용)
+let scannerContentInstanceCount = 0;
+
+function ScannerContent({
+  onCameraError,
+}: {
+  onCameraError: (error: Error) => void;
+}) {
+  const instanceIdRef = React.useRef(++scannerContentInstanceCount);
+
+  // [DIAG] ScannerContent 마운트/언마운트 추적 (중복 마운트 감지용)
+  React.useEffect(() => {
+    console.log('[DIAG] ScannerContent MOUNT:', instanceIdRef.current);
+    return () => console.log('[DIAG] ScannerContent UNMOUNT:', instanceIdRef.current);
+  }, []);
+
   const navigation = useNavigation<NavigationProp<ParamListBase>>();
   const isFocused = useIsFocused();
   const insets = useSafeAreaInsets();
 
-  const { handlers: scanControllerHandlers } = useScanController();
+  const { frameOutput, handlers: scanControllerHandlers } = useScanController();
 
-  const { hasPermission, device, frameOutput, isScanning, progress, result } =
-    useAppStore(
-      useShallow(state => ({
-        hasPermission: state.cameraHasPermission,
-        device: state.cameraDevice,
-        frameOutput: state.cameraFrameOutput,
-        isScanning: state.isScanning,
-        progress: state.progress,
-        result: state.result,
-      })),
-    );
+  const { hasPermission, device, isScanning, progress, result } = useAppStore(
+    useShallow(state => ({
+      hasPermission: state.cameraHasPermission,
+      device: state.cameraDevice,
+      isScanning: state.isScanning,
+      progress: state.progress,
+      result: state.result,
+    })),
+  );
 
   // Debug: log camera state
   React.useEffect(() => {
-    console.log('[ScannerView] camera state:', {
+    console.log(`[ScannerView #${instanceIdRef.current}] camera state:`, {
       hasPermission,
       device: !!device,
       frameOutput: !!frameOutput,
@@ -56,13 +80,64 @@ export default function ScannerView() {
   // Track previous focus state to detect when returning from Result screen
   const prevFocusedRef = React.useRef(isFocused);
 
+  const productName = useAppStore(state => state.productName);
+  const isProcessingImage = useIsProcessingImage();
+  const { processUploadedImage, setIsProcessingImage } = useAppStore(
+    useShallow(state => ({
+      processUploadedImage: state.processUploadedImage,
+      setIsProcessingImage: state.setIsProcessingImage,
+    })),
+  );
+
+  const handleImageUpload = async () => {
+    // Open image picker
+    const pickerResult = await ImagePicker.launchImageLibrary({
+      mediaType: 'photo',
+      selectionLimit: 1,
+      quality: 1,
+    });
+
+    if (
+      !pickerResult.didCancel &&
+      pickerResult.assets &&
+      pickerResult.assets.length > 0
+    ) {
+      const imageUri = pickerResult.assets[0].uri;
+      if (!imageUri) {
+        Alert.alert('오류', '이미지를 불러올 수 없습니다.');
+        return;
+      }
+      setIsProcessingImage(true);
+      try {
+        await processUploadedImage(imageUri);
+        // 이미지 업로드 분석 완료 후 Result 화면으로 이동
+        const { analysisId, cameFromList } = useAppStore.getState();
+        if (analysisId) {
+          console.log('[ScannerView] Image upload analysis complete, navigating to Result');
+          navigation.navigate('Result', { analysisId, cameFromList });
+        }
+      } catch (error) {
+        console.error('[ScannerView] Image upload error:', error);
+        Alert.alert('오류', '이미지 처리 중 오류가 발생했습니다.');
+      } finally {
+        setIsProcessingImage(false);
+      }
+    }
+  };
+
   // Auto-start scanning when view mounts with isScanning=true (e.g., from AnalysisResultView additional scan)
   const autoStartRef = React.useRef(false);
   React.useEffect(() => {
+    console.log('[Scanner Auto Start Check]', {
+      isFocused,
+      isScanning,
+      alreadyStarted: autoStartRef.current,
+    });
+
     if (isFocused && isScanning && !autoStartRef.current) {
       autoStartRef.current = true;
       console.log(
-        '[ScannerView] Auto-starting scan (from additional scan navigation)',
+        `[ScannerView #${instanceIdRef.current}] Auto-starting scan (from additional scan navigation)`,
       );
       scanControllerHandlers.startScanning?.();
     }
@@ -117,10 +192,13 @@ export default function ScannerView() {
     const justReturned = wasFocused === false && isNowFocused === true;
 
     if (justReturned && !isScanning && result) {
-      const { cameFromList, _additionalScanOriginFallback, resetScan } = useAppStore.getState();
+      const { cameFromList, _additionalScanOriginFallback, resetScan } =
+        useAppStore.getState();
       // Only reset for new scan flow (not additional scan from list/history)
       if (!cameFromList && !_additionalScanOriginFallback) {
-        console.log('[ScannerView] Returned to Scanner from Result, resetting scan');
+        console.log(
+          '[ScannerView] Returned to Scanner from Result, resetting scan',
+        );
         resetScan();
       }
     }
@@ -128,44 +206,23 @@ export default function ScannerView() {
     prevFocusedRef.current = isFocused;
   }, [isFocused, isScanning, result]);
 
-  const productName = useAppStore(state => state.productName);
-  const isProcessingImage = useIsProcessingImage();
-  const { processUploadedImage, setIsProcessingImage } = useAppStore(
-    useShallow(state => ({
-      processUploadedImage: state.processUploadedImage,
-      setIsProcessingImage: state.setIsProcessingImage,
-    })),
-  );
-
-  const handleImageUpload = async () => {
-    // Open image picker
-    const pickerResult = await ImagePicker.launchImageLibrary({
-      mediaType: 'photo',
-      selectionLimit: 1,
-      quality: 1,
+  React.useEffect(() => {
+    console.log('[Scanner Lifecycle]', {
+      isFocused,
+      isScanning,
+      hasPermission,
+      hasDevice: !!device,
+      hasFrameOutput: !!frameOutput,
     });
+  }, [isFocused, isScanning, hasPermission, device, frameOutput]);
 
-    if (
-      !pickerResult.didCancel &&
-      pickerResult.assets &&
-      pickerResult.assets.length > 0
-    ) {
-      const imageUri = pickerResult.assets[0].uri;
-      if (!imageUri) {
-        Alert.alert('오류', '이미지를 불러올 수 없습니다.');
-        return;
-      }
-      setIsProcessingImage(true);
-      try {
-        await processUploadedImage(imageUri);
-      } catch (error) {
-        console.error('[ScannerView] Image upload error:', error);
-        Alert.alert('오류', '이미지 처리 중 오류가 발생했습니다.');
-      } finally {
-        setIsProcessingImage(false);
-      }
-    }
-  };
+  React.useEffect(() => {
+    console.log(`[ScannerView] MOUNT #${instanceIdRef.current}`);
+
+    return () => {
+      console.log(`[ScannerView] UNMOUNT #${instanceIdRef.current}`);
+    };
+  }, []);
 
   return (
     <View style={styles.homeView}>
@@ -185,14 +242,29 @@ export default function ScannerView() {
           </Text>
         </View>
         <View style={styles.previewFrame}>
-          {hasPermission && device && frameOutput ? (
-            <Camera
-              style={styles.preview}
-              device={device}
-              isActive={true}
-              outputs={[frameOutput]}
-            />
-          ) : (
+          {/* Camera는 device/frameOutput이 있으면 항상 마운트를 유지한다.
+              // [FIX] Camera는 항상 마운트 유지 (언마운트 시 세션/출력 충돌 발생)
+              // isActive로만 세션 제어, frameOutput은 전역 싱글톤 사용 */}
+          <Camera
+            style={styles.preview}
+            device={device ?? 'back'}
+            isActive={isFocused && hasPermission && !!device && !!frameOutput}
+            outputs={frameOutput ? [frameOutput] : []}
+            onError={onCameraError}
+            // [DIAG] Camera 세션 구성 추적 (VisionCamera 5+)
+            onConfigured={() => {
+              console.log('[DIAG] Camera SESSION CONFIGURED:', instanceIdRef.current);
+            }}
+            onStarted={() => {
+              console.log('[DIAG] Camera SESSION STARTED:', instanceIdRef.current);
+            }}
+            onStopped={() => {
+              console.log('[DIAG] Camera SESSION STOPPED:', instanceIdRef.current);
+            }}
+          />
+
+          {/* 권한/장치/출력 준비 안 됐을 때 오버레이로 폴백 표시 */}
+          {(!hasPermission || !device || !frameOutput) && (
             <View style={styles.cameraFallback}>
               {hasPermission ? (
                 <ActivityIndicator color="#d8f36a" />
@@ -417,6 +489,16 @@ export default function ScannerView() {
           )
         }
       </View>
+
+      {/* 전역 이미지 분석 중 오버레이 (전체 화면 덮음) */}
+      {isProcessingImage && (
+        <View style={styles.globalProcessingOverlay} pointerEvents="box-none">
+          <View style={styles.processingOverlayContent}>
+            <ActivityIndicator size="large" color="#d8f36a" />
+            <Text style={styles.processingText}>이미지 분석 중...</Text>
+          </View>
+        </View>
+      )}
     </View>
   );
 }
@@ -640,5 +722,31 @@ const styles = StyleSheet.create({
     color: '#77847a',
     fontSize: 11,
     textAlign: 'center',
+  },
+  processingOverlay: {
+    ...StyleSheet.absoluteFill,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(6, 12, 8, 0.8)',
+    borderRadius: spacing.borderRadius.xxl,
+  },
+  processingText: {
+    color: '#d8f36a',
+    fontSize: 16,
+    fontWeight: '700',
+    marginTop: 12,
+  },
+  // 전역 전체 화면 오버레이 (이미지 분석 중)
+  globalProcessingOverlay: {
+    ...StyleSheet.absoluteFill,
+    backgroundColor: 'rgba(6, 12, 8, 0.6)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    zIndex: 999,
+  },
+  processingOverlayContent: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: spacing.screenPaddingHorizontal,
   },
 });
