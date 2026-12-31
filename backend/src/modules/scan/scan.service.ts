@@ -7,49 +7,7 @@ import {
 } from '@nestjs/common';
 import { AIService } from './ai.service.js';
 import type { AIRefinedResult, AIModelContext } from './ai.service.js';
-
-export interface ScanResponse {
-  status: 'ok';
-  data: AIRefinedResult;
-}
-
-export interface RefineTextRequest {
-  rawOcrText: string;
-  parsedIngredients?: string[];
-  uncertainIngredients?: string[];
-}
-
-export interface OcrResponse {
-  status: 'ok';
-  data: {
-    text: string;
-  };
-}
-
-export interface CompareProductRequest {
-  productName: string;
-  ingredients: string[];
-}
-
-export interface CompareProductsRequest {
-  products: CompareProductRequest[];
-}
-
-export interface CompareProductResult {
-  name: string;
-  safe: number;
-  moderate: number;
-  avoid: number;
-  score: number;
-}
-
-export interface CompareProductsResponse {
-  products: CompareProductResult[];
-  recommendation: {
-    productName: string;
-    reason: string;
-  };
-}
+import type { RefineTextRequest, CompareProductsRequest } from './scan.schemas.js';
 
 @Injectable()
 export class ScanService {
@@ -71,10 +29,7 @@ export class ScanService {
     try {
       const context: AIModelContext = {};
 
-      const rawOcrText = await this.aiService.extractTextFromImage(
-        file,
-        context,
-      );
+      const rawOcrText = await this.aiService.extractTextFromImage(file, context);
 
       return await this.aiService.refineFromText(rawOcrText, [], [], context);
     } catch (error) {
@@ -90,11 +45,8 @@ export class ScanService {
    * OCR 텍스트 기반 원재료 분석
    */
   async refineFromText(request: RefineTextRequest): Promise<AIRefinedResult> {
-    if (
-      !request ||
-      typeof request.rawOcrText !== 'string' ||
-      !request.rawOcrText.trim()
-    ) {
+    // Defense in depth: validate rawOcrText even though controller validates via Zod
+    if (!request?.rawOcrText?.trim()) {
       throw new BadRequestException('OCR 텍스트가 필요합니다.');
     }
 
@@ -216,9 +168,20 @@ export class ScanService {
   /**
    * 여러 제품의 원재료를 비교하고 추천 제품 반환
    */
-  async compareProducts(
-    request: CompareProductsRequest,
-  ): Promise<CompareProductsResponse> {
+  async compareProducts(request: CompareProductsRequest): Promise<{
+    products: Array<{
+      name: string;
+      safe: number;
+      moderate: number;
+      avoid: number;
+      score: number;
+    }>;
+    recommendation: {
+      productName: string;
+      reason: string;
+    };
+  }> {
+    // Defense in depth: validate request even though controller validates via Zod
     if (!request || !Array.isArray(request.products)) {
       throw new BadRequestException('제품 목록이 필요합니다.');
     }
@@ -242,6 +205,12 @@ export class ScanService {
         product.ingredients,
         `products[${index}].ingredients`,
       );
+
+      if (ingredients.length === 0) {
+        throw new BadRequestException(
+          `${index + 1}번째 제품의 원재료가 필요합니다.`,
+        );
+      }
 
       return {
         productName: product.productName.trim(),
@@ -274,7 +243,7 @@ export class ScanService {
       );
 
       // 제품별 원재료 안전성 집계
-      const productResults: CompareProductResult[] = products.map((product) => {
+      const productResults = products.map((product) => {
         let safe = 0;
         let moderate = 0;
         let avoid = 0;

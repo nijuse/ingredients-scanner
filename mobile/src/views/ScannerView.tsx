@@ -522,6 +522,8 @@ const styles = StyleSheet.create({
     maxHeight: 460,
     backgroundColor: '#28332d',
     position: 'relative',
+    borderRadius: spacing.borderRadius.xxl,
+    overflow: 'hidden',
   },
   preview: {
     ...StyleSheet.absoluteFill,
