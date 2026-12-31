@@ -123,37 +123,6 @@ ingredients-scanner/
 
 ---
 
-## ⚙️ 환경 설정
-
-### 백엔드 필수 환경 변수
-
-```env
-# .env (backend/)
-PORT=3000
-NODE_ENV=development
-
-# Google Gemini API (필수)
-GEMINI_API_KEY=your_gemini_api_key_here
-GEMINI_MODEL=gemini-3.8-flash
-
-# CORS (프로덕션 필수)
-CORS_ORIGIN=https://your-app-domain.com
-
-# Swagger (프로덕션에서 선택적 활성화)
-SWAGGER_ENABLED=false
-```
-
-### 모바일 환경 변수
-
-```env
-# .env (mobile/)
-API_BASE_URL=http://localhost:3000/api
-```
-
-> **보안 주의**: 모바일 앱에 API 키를 직접 포함하지 마세요. 모든 AI 요청은 백엔드 프록시를 통해야 합니다.
-
----
-
 ## 🏃‍♂️ 로컬 개발 실행
 
 ### 사전 요구사항
@@ -184,8 +153,6 @@ pnpm run test:e2e      # E2E 테스트
 pnpm run test:cov      # 커버리지 리포트
 ```
 
-서버 실행 후: `http://localhost:3000/docs`에서 Swagger UI 확인
-
 ### 모바일 실행
 
 ```bash
@@ -208,13 +175,6 @@ pnpm run start
 ---
 
 ## 📚 API 사용 예시
-
-### 이미지 분석 (전체 파이프라인)
-
-```bash
-curl -X POST http://localhost:3000/api/scan \
-  -F "file=@/path/to/food-package.jpg"
-```
 
 **응답 예시:**
 ```json
@@ -289,59 +249,6 @@ curl -X POST http://localhost:3000/api/scan/compare \
 
 ---
 
-## 🧪 테스트
-
-### 백엔드
-
-```bash
-cd backend
-
-# 단위 테스트
-pnpm run test
-
-# E2E 테스트 (실제 HTTP 요청)
-pnpm run test:e2e
-
-# 커버리지
-pnpm run test:cov
-```
-
-### 모바일
-
-```bash
-cd mobile
-
-pnpm run test
-```
-
----
-
-## 🚢 프로덕션 배포
-
-### 백엔드 체크리스트
-
-- [ ] `NODE_ENV=production` 설정
-- [ ] `CORS_ORIGIN` 구체적 도메인으로 제한 (와일드카드 금지)
-- [ ] `GEMINI_API_KEY` 안전하게 주입 (Secret Manager 등)
-- [ ] `SWAGGER_ENABLED=false` (또는 인증 뒤 배치)
-- [ ] 헬스체크 엔드포인트(`/health`, `/ready`) 로드밸런서 연동
-- [ ] `trust proxy` 활성화 (로드밸런서 뒤 구성 시)
-- [ ] Graceful shutdown 훅 검증 (`SIGTERM` 처리)
-
-### 모바일 빌드
-
-```bash
-cd mobile
-
-# iOS (Xcode에서 Archive → TestFlight/App Store)
-pnpm run ios --configuration Release
-
-# Android (AAB 생성)
-cd android && ./gradlew bundleRelease && cd ..
-```
-
----
-
 ## 🔒 보안 고려사항
 
 1. **API 키 관리**: Gemini API 키는 백엔드 서버에만 저장, 모바일 앱에 노출 금지
@@ -375,25 +282,3 @@ const FILE_SIGNATURES = {
 };
 ```
 
----
-
-## 🤝 기여 가이드
-
-1. 이슈 생성 후 브랜치 생성 (`feature/`, `fix/`, `refactor/`)
-2. 커밋 메시지: `타입: 설명` (예: `feat: 제품 비교 API 추가`)
-3. PR 전 테스트 통과 확인 (`pnpm run test` / `pnpm run test:e2e`)
-4. 린트/포맷: `pnpm run lint` / `pnpm run format`
-
----
-
-## 📄 라이선스
-
-UNLICENSED - Private Project
-
----
-
-## 📞 지원 및 문의
-
-- 백엔드 이슈: [Backend Issues](../../issues)
-- 모바일 이슈: [Mobile Issues](../../issues)
-- 아키텍처 논의: [Discussions](../../discussions)
