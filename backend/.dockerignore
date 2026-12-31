@@ -1,0 +1,43 @@
+
+# Dependencies
+node_modules
+.pnpm-store
+
+# Build outputs
+dist
+build
+coverage
+*.tsbuildinfo
+
+# Environment secrets
+.env
+.env.*
+!.env.example
+
+# Git
+.git
+.gitignore
+
+# Tests
+test
+coverage
+*.spec.ts
+*.test.ts
+vitest.config.*
+*.e2e-spec.ts
+
+# Logs
+*.log
+logs
+
+# OS and IDE
+.DS_Store
+.idea
+.vscode
+
+# Documentation and AI instructions
+AGENTS.md
+CLAUDE.md
+README.md
+.agents
+.claude
